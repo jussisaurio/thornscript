@@ -46,13 +46,19 @@ function secondsPerBeat(t = musicTime, source = song) {
   const i = Math.max(0, Math.min(marks.length - 2, Math.floor(beatAt(t, source) / 8)))
   return (marks[i + 1] - marks[i]) / 8
 }
+function musicFile(source) {
+  const key = 'art/' + source.file
+  const opus = window.thornAssets?.[key + '.ogg']
+  if (opus && track.canPlayType('audio/ogg; codecs="opus"')) return opus
+  return window.thornAssets?.[key + '.mp3'] || key + '.mp3'
+}
 function cueSong(world) {
   const next = soundtrack[world - 1]
   if (next === song) return
   song = next
   musicTime = 0
   if (!window.Audio) return
-  track.src = 'art/' + song.file + '.mp3'
+  track.src = musicFile(song)
   $('music').title = 'Music · ' + song.title
   syncMusic()
 }

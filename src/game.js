@@ -21,9 +21,48 @@ for (const key of [
   'imp-sheet',
   'elder-sheet',
 ]) {
-  const img = new Image()
-  img.src = key === 'mage-sheet' ? 'art/conductor.png' : 'art/' + key + '.webp'
-  images[key] = img
+  // The drawing code touches only the sheets visible in this room.
+  let img
+  Object.defineProperty(images, key, {
+    enumerable: true,
+    get() {
+      if (!img) {
+        img = new Image()
+        const file = key === 'mage-sheet' ? 'art/conductor.png' : 'art/' + key + '.webp'
+        img.src = window.thornAssets?.[file] || file
+      }
+      return img
+    },
+  })
+}
+function prepareScene(stage) {
+  if (!stage) return
+  const scene =
+    stage.world === 2
+      ? 'factory'
+      : stage.realm === 3
+        ? 'eclipse'
+        : stage.realm != null
+          ? 'realms'
+          : stage === stages[stageIndex.mooncap - 1]
+            ? 'dusk'
+            : null
+  if (scene) void images[scene]
+  for (const [, , , role] of stage.pack) {
+    const sheet =
+      role === 'elder'
+        ? 'elder-sheet'
+        : role === 'oak'
+          ? 'oak'
+          : machineSize[role]
+            ? 'robots'
+            : visitors[role]
+              ? 'visitors'
+              : species[role]
+                ? 'bestiary'
+                : 'imp-sheet'
+    void images[sheet]
+  }
 }
 let H, scale
 function resize() {
@@ -45,6 +84,7 @@ let audio,
   musicEnabled = true
 const track = $('track')
 track.volume = 0.22
+if (window.Audio) track.src = musicFile(song)
 function syncMusic() {
   if (muted || panel.open) stopFill()
   if (!window.Audio) return
@@ -103,6 +143,10 @@ let runNumber = -1,
   chain,
   lastVerb
 function loadWave(cargo = null) {
+  if (window.Audio) {
+    prepareScene(stages[level])
+    if (phase !== 'ready') prepareScene(stages[level + 1])
+  }
   startMeasure()
   resetHeckles()
   entryCargo = cargo
@@ -224,7 +268,10 @@ function begin() {
     zoom = 1
     loadWave()
     tell(stages[level].name)
-  } else phase = 'intro'
+  } else {
+    phase = 'intro'
+    prepareScene(stages[1])
+  }
   transition = 0
   musicTime = track.currentTime = 0
   input.focus()

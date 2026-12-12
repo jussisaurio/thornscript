@@ -1,5 +1,7 @@
 # Thornscript
 
+[Play Thornscript](https://jussisaurio.github.io/thornscript/) · [Practice the Ironworks](https://jussisaurio.github.io/thornscript/?wave=ironworks)
+
 A real-time typing game about a wizard, a dancing forest, and the many things you can do with a rock.
 
 ![A wizard raises a musical staff as two imps approach in the Whisperwood](docs/gameplay.jpg)
@@ -67,6 +69,12 @@ The [balance simulator](docs/BALANCE.md) also searches for short, repeatable str
 | [index.html](index.html)                                                    | Script load order shared by the browser and simulator |
 
 On macOS, `node scripts/vocabulary.js` can suggest related words using Swift and Apple's English word embeddings. Review suggestions before adding them to the vocabulary. This tool is optional.
+
+## Static release
+
+Pushing to `main` runs the [Pages workflow](.github/workflows/pages.yml). Only `dist/` is deployed. To reproduce the release, install Node 22, FFmpeg with libopus, and the WebP tools (`cwebp`). Run `npm ci`, then `npm run build` and serve the output with `python3 -m http.server 4183 --bind 127.0.0.1 --directory dist`. Use a separate port from the source game to isolate the service worker.
+
+The release bundles the scripts, compresses the art, and serves Opus to compatible browsers with MP3 as a fallback. Media, scripts and styles use SHA-256 fingerprints. On HTTPS or localhost the service worker keeps requested assets in browser storage, serves repeat requests from that cache and prunes outdated files on activation. HTML stays outside the worker cache. GitHub Pages controls HTTP headers. The build also emits `_headers` for hosts that support custom immutable caching.
 
 ## Art and music
 

@@ -21,3 +21,6 @@ coverage/
 .env.*
 *.pem
 *.key
+
+# Static release
+dist/
