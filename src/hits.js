@@ -1,8 +1,9 @@
 // The victim owns the sequence. No follow-up is scheduled on a dead target.
 // Hits share a damage budget, so a multi-hit spell still costs one cast.
 function strike(f, damage, color, recoil, heavy, volley = {}) {
-  if (f.boss && !f.enraged && f.hp - (f.flurry?.remaining || 0) - damage <= f.max / 2) {
-    damage = Math.max(0, f.hp - (f.flurry?.remaining || 0) - f.max / 2)
+  const floor = (f.max * (3 - f.act)) / 3
+  if (f.boss && f.act < 3 && f.hp - (f.flurry?.remaining || 0) - damage <= floor) {
+    damage = Math.max(0, f.hp - (f.flurry?.remaining || 0) - floor)
     heavy = true
   }
   if (f.flurry) {
@@ -82,14 +83,22 @@ function connectStrike(f) {
   } else {
     f.vy = f.boss ? -130 : -310
     if (f.role === 'moth') f.vy = 0
-    if (f.boss && !f.enraged && f.hp <= f.max / 2) {
-      f.hp = f.max / 2
+    if (f.boss && f.act < 3 && f.hp <= (f.max * (3 - f.act)) / 3) {
+      f.act++
+      f.eclipse = f.act === 2 ? 8 : 6
+      f.x = Math.max(1070, f.x)
+      f.slow = 0
+      if (!graph.select('bell').length) graph.add('bell', 423, { falling: true, lift: 280 })
       f.enraged = true
       f.guard = true
-      f.speed *= 1.45
+      f.speed *= 1.32
       orbTimer = Math.min(orbTimer, 0.5)
       burst(f.x, y, 100, '#ff5467', 450)
-      tell('The Elder quickens · a new ward takes root')
+      tell(
+        f.act === 2
+          ? 'Eclipse rising · a bell can interrupt it'
+          : 'Final movement · silence the eclipse!'
+      )
     }
   }
 }

@@ -186,3 +186,18 @@ test('creature actions require the matching live material', () => {
   assert.equal(g.resolve('spark prism'), undefined)
   assert.equal(g.resolve('blast gem').verb, 'blast')
 })
+
+test('picking up items unlocks their uses and preserves the held target', () => {
+  const g = new SpellGraph()
+  const fruit = g.add('berry', 300)
+  assert.equal(g.resolve('pick up fruit').target, fruit)
+  assert.equal(g.resolve('feed mole'), undefined)
+  g.remove(fruit)
+  const held = g.add('berry', 90, { held: true })
+  assert.equal(g.resolve('give berry to mole').target, held)
+  assert.equal(g.resolve('put down berry').target, held)
+  g.remove(held)
+  g.add('stone', 450)
+  const carried = g.add('stone', 90, { held: true })
+  assert.equal(g.resolve('throw rock').target, carried)
+})

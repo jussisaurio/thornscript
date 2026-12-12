@@ -26,6 +26,14 @@ Try `throw rock`. If a shield is in the way, try `throw rock at shield`. The wor
 
 Four, eight, and twelve clean casts earn +2, +5, and +8 damage respectively. An autocorrected typo breaks the streak. WPM tracks your speed over the last 15 seconds of play.
 
+## Beyond the forest
+
+Start at [The Hollow Below](http://127.0.0.1:4182/?wave=8) or practice [The Thorn Throne](http://127.0.0.1:4182/?wave=11). Press Play to start immediately in the selected scene with five hearts.
+
+Take one object with you. Picking up another swaps them, and `drop` puts it down. Try feeding a hungry creature or playing along with a musician. The spellbook adds creature notes as you explore.
+
+The Thorn Elder restores its ward twice. Watch the countdown and listen for a chance to interrupt the eclipse.
+
 ## Development
 
 Use Node.js 22 for the tests and simulator. No package install is needed.
@@ -35,7 +43,7 @@ node --test
 node scripts/balance.js --wave=3 --replay="rain,volt" --guard
 ```
 
-The [balance simulator](docs/BALANCE.md) also searches for short, repeatable strategies across all eight waves. It runs the browser's combat code with a simulated typing clock.
+The [balance simulator](docs/BALANCE.md) also searches for short, repeatable strategies across all eleven waves. It runs the browser's combat code with a simulated typing clock.
 
 | Files                                                                       | What to change                                        |
 | --------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -49,6 +57,6 @@ On macOS, `node scripts/vocabulary.js` can suggest related words using Swift and
 
 ## Art and music
 
-The illustrations and sprite sheets were created for Thornscript with AI assistance. The soundtrack features **Spyboys From Hell** in the forest and **DT Groove** for the Thorn Elder. Both tracks are remixes of original demos by jussisaurio, produced with Suno. The beat maps follow the recordings and the game can also run muted.
+The illustrations and sprite sheets were created for Thornscript with AI assistance. The soundtrack features **Spyboys From Hell** in the forest and **Asteroid** (135 BPM) for the Thorn Elder. Both tracks are remixes of original demos by jussisaurio, produced with Suno. The beat maps follow the recordings and the game can also run muted.
 
 No reuse license is granted here for the code, artwork, or recordings.

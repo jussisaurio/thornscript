@@ -17,7 +17,7 @@ node --test
 2. Merge similar positions within each depth using bucketed timing and positions alongside combat and material state. Keep 12 branches for up to five casts by default. Half the slots favor high scores and the rest favor different verbs and material configurations. The score rewards damage, kills, survival and fast clears. It charges for keys and consumed resources.
 3. Extract repeating prefixes and partial paths. Separately try each opening cast with the shortest form of each new action it unlocks. This catches harmless setups whose payoff might otherwise get pruned. Keep timing variants because more enemies can enter range during a longer phrase.
 4. Replay each loop blindly and with a rule that types `break shield` whenever a ward is available before the next command. Screening uses the best score across originating waves. Promote up to 12 distinct openers each for singles, newly unlocked pairs, other pairs and longer loops. Test those on layout one across all waves and advance up to three per group by mean score.
-5. Replay finalists with both policies across all eight waves, three layouts and three typing speeds (default 40, 60 and 80 WPM). Rank by wins, then perfect clears, then mean score. JSON includes screening scores, cross-wave scores and individual final trials. Use `--matrix` with a replay to bypass pruning for a known strategy.
+5. Replay finalists with both policies across all eleven waves, three layouts and three typing speeds (default 40, 60 and 80 WPM). Rank by wins, then perfect clears, then mean score. JSON includes screening scores, cross-wave scores and individual final trials. Use `--matrix` with a replay to bypass pruning for a known strategy.
 
 ## Interpreting results
 

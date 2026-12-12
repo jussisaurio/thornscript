@@ -17,7 +17,7 @@ if (
   wpm < 10 ||
   wpm > 200
 )
-  throw Error('Use --wave=1..8, --seed=integer and --wpm=10..200')
+  throw Error(`Use --wave=1..${sim.waveCount}, --seed=integer and --wpm=10..200`)
 const replay = option('replay', '')
 if (replay) {
   const loop = replay.split(',').map((s) => s.trim())
@@ -111,7 +111,7 @@ if (args.includes('--json')) {
   )
   console.log('Screen: wave', wave, 'at', wpm, 'WPM. Wins by loop length:', summary.winsByPeriod)
   console.log(
-    'Validation: three layouts × eight waves ×',
+    'Validation: three layouts × eleven waves ×',
     speeds.join('/'),
     'WPM. Perfect = no hearts lost.'
   )

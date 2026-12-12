@@ -1,6 +1,17 @@
 // Each clearing owns local world coordinates. Only the renderer applies camera travel.
 const spacing = 1450
-const props = new Set(['stone', 'barrel', 'wood', 'ash', 'fire', 'seeds', 'crystal'])
+const props = new Set([
+  'berry',
+  'bell',
+  'flute',
+  'stone',
+  'barrel',
+  'wood',
+  'ash',
+  'fire',
+  'seeds',
+  'crystal',
+])
 const frames = {
   mage: [313, 313, 296, 313, 318, 316, 289, 316, 316, 314, 308, 304],
   imp: [295, 297, 290, 269, 266, 281, 292, 292, 290, 288, 290, 296],
@@ -58,6 +69,13 @@ function walkDistance() {
   return spacing * (u - Math.sin(u * 2 * Math.PI) * 0.11) + Math.sin(u * Math.PI) * 70
 }
 function moveCamera(dt) {
+  if (crossing()) {
+    const step = Math.floor(transition * 6)
+    transition = Math.min(1, transition + dt / 3)
+    if (Math.floor(transition * 6) > step)
+      note(110 * 2 ** ((crossing() === 'lift' ? step : 5 - step) / 3), 0.38, 0.05, 110)
+    return
+  }
   const old = distance
   if (phase === 'ready' || phase === 'intro') {
     // Four beats from the title pose to the first clearing.
@@ -121,7 +139,7 @@ function moveCamera(dt) {
   }
   dead = dead.filter((d) => d.age < 0.61)
   for (const o of graph.nodes.values()) {
-    if (!props.has(o.noun)) continue
+    if (!props.has(o.noun) || o.held) continue
     const lifting = phase !== 'walking' && selected.has(o) && o.noun !== 'fire'
     const target = lifting ? 33 + 5 * Math.sin(time * 6) : 0
     if (o.falling && !lifting) {
@@ -218,7 +236,7 @@ function moveFoe(f, dt) {
     f.x += shift
     f.recoil -= shift
   }
-  if (f.role === 'moth') return
+  if (['moth', 'ghost', 'griffin'].includes(f.role)) return
   if (f.vy || f.y < 0) {
     f.vy += 2150 * dt
     f.y += f.vy * dt
@@ -285,7 +303,8 @@ function drawFoe(f, w) {
   if (f.role === 'hex') ctx.filter = 'hue-rotate(70deg)'
   if (f.flash > 0.13) ctx.filter = 'brightness(210%)'
   else if (f.slow > 0) ctx.filter = 'grayscale(70%)'
-  if (species[f.role]) drawSpecies(f, x, y, w)
+  if (visitors[f.role]) drawVisitor(f.role, x, y, w, f.stride)
+  else if (species[f.role]) drawSpecies(f, x, y, w)
   else pose(key, frame, x, y, w)
   ctx.restore()
   if (f.brace) {
@@ -309,8 +328,9 @@ function drawRemains() {
   for (const d of dead) {
     ctx.save()
     ctx.globalAlpha = Math.min(1, (0.61 - d.age) * 3.2)
-    if (species[d.role]) drawSpecies({ ...d, flash: 1 }, d.x, d.y, 135)
-    else pose(d.boss ? 'elder' : 'imp', 11, d.x, d.y, d.boss ? 227 : 132, d.age * 2.7)
+    if (visitors[d.role]) drawVisitor(d.role, d.x, d.y, 166, d.age * 11)
+    else if (species[d.role]) drawSpecies({ ...d, flash: 1 }, d.x, d.y, 135)
+    else pose(d.boss ? 'elder' : 'imp', 11, d.x, d.y, d.boss ? 298 : 132, d.age * 2.7)
     ctx.restore()
   }
 }

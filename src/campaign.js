@@ -101,16 +101,66 @@ const stages = [
     ],
   },
   {
+    name: 'The Hollow Below',
+    realm: 0,
+    entrance: 'fall',
+    items: [
+      ['berry', 365],
+      ['stone', 590],
+      ['bell', 785],
+    ],
+    pack: [
+      [1020, 8, 79, 'mole'],
+      [1350, 4, 77, 'guard'],
+      [1910, 5, 106, 'mole'],
+    ],
+  },
+  {
+    name: 'Bells Above the Clouds',
+    realm: 1,
+    entrance: 'lift',
+    items: [
+      ['bell', 375],
+      ['berry', 578],
+      ['wood', 790],
+    ],
+    pack: [
+      [1040, 7, 92, 'griffin'],
+      [1330, 6, 73, 'mole'],
+      [1780, 5, 118, 'griffin'],
+      [2090, 4, 96, 'hex'],
+    ],
+  },
+  {
+    name: 'The Last Recital',
+    realm: 2,
+    entrance: 'portal',
+    items: [
+      ['flute', 338],
+      ['bell', 517],
+      ['stone', 710],
+      ['fire', 858],
+    ],
+    pack: [
+      [980, 8, 54, 'ghost'],
+      [1290, 6, 87, 'griffin'],
+      [1770, 7, 67, 'ghost'],
+      [1950, 5, 80, 'guard'],
+    ],
+  },
+  {
     name: 'The Thorn Throne',
+    realm: 3,
+    entrance: 'eclipse',
     items: [
       ['fire', 330],
       ['stone', 500],
       ['barrel', 728],
-      ['stone', 914],
+      ['bell', 914],
     ],
     pack: [
       [1030, 4, 105, 'moth'],
-      [1330, 24, 64, 'elder'],
+      [1270, 54, 51, 'elder'],
       [1760, 6, 90, 'snail'],
       [2110, 4, 109, 'cap'],
       [2390, 4, 136, 'hex'],
@@ -147,6 +197,20 @@ function syncParts() {
   }
 }
 function creatureStep(f, dt) {
+  if (f.role === 'griffin' || f.role === 'ghost') {
+    const flying = f.role === 'griffin'
+    const flight =
+      flying && f.wet > 0
+        ? 0
+        : flying
+          ? -96 + 74 * Math.sin(time * 2.35 + f.max)
+          : -55 + 21 * Math.sin(time * 3)
+    f.y += (flight - f.y) * (1 - Math.exp(-dt * 7))
+  }
+  if (f.role === 'mole' && f.x < 1100 && !f.rushed) {
+    f.rushed = true
+    f.windup = 3.5
+  }
   if (f.role === 'moth') {
     const height = f.spent || f.wet > 0 || f.root > 0 ? 0 : -123 + 25 * Math.sin(4 * time + f.max)
     f.y += (height - f.y) * (1 - Math.exp(-dt * 6))

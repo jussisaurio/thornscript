@@ -8,6 +8,9 @@ for (const [word, synonyms] of Object.entries(vocabulary.reviewed))
   for (const key of synonyms.split(' ')) if (!canonical.has(key)) canonical.set(key, word)
 
 const materials = {
+  berry: ['keepsake'],
+  bell: ['keepsake'],
+  flute: ['keepsake'],
   wings: ['winged'],
   spores: ['healing'],
   seeds: ['plantable'],
@@ -86,7 +89,29 @@ class SpellGraph {
   choices() {
     const out = new Map()
     const emit = (phrase, verb, target, desc, source, mods = []) => {
-      if (!out.has(phrase)) out.set(phrase, { phrase, verb, target, source, desc, mods })
+      if (!out.has(phrase) || target?.held)
+        out.set(phrase, { phrase, verb, target, source, desc, mods })
+    }
+    const held = this.select('held')[0]
+    for (const obj of [
+      ...this.select('portable'),
+      ...this.select('keepsake'),
+      ...this.select('seeds'),
+      ...this.select('crystal'),
+    ]) {
+      if (!obj.held && !obj.burning && obj.noun !== held?.noun)
+        emit('take ' + obj.noun, 'take', obj, 'Carry into the next clearing')
+    }
+    if (held) {
+      emit('drop ' + held.noun, 'drop', held, 'Put it back on the ground')
+      if (held.noun === 'berry') {
+        for (const target of ['mole', 'griffin', 'enemy'])
+          emit('feed ' + target, 'feed', held, 'Befriend a hungry creature')
+        emit('eat berry', 'snack', held, 'Recover one heart')
+      }
+      if (held.noun === 'bell')
+        emit('ring bell', 'ring', held, 'Call the flock or interrupt an eclipse')
+      if (held.noun === 'flute') emit('play flute', 'play', held, 'Join the ghost’s melody')
     }
     const heat = this.select('hot')[0]
     for (const [verb, [tag, requires], desc] of rules) {
@@ -132,6 +157,11 @@ class SpellGraph {
       const action = out.get(source)
       if (action) out.set(phrase, action)
     }
+    if (held) alias('drop', 'drop ' + held.noun)
+    alias('feed', 'feed enemy')
+    alias('feed berry', 'feed enemy')
+    alias('ring', 'ring bell')
+    alias('play', 'play flute')
     alias('absorb fire', 'absorb wings')
     alias('absorb moth', 'absorb wings')
     alias('harvest fire', 'absorb wings')
@@ -208,6 +238,10 @@ class SpellGraph {
       return this.normalize(aim[0], true) + ' at ' + target
     }
     const tokens = str
+      .replace(/^pick[ -]?up /i, 'take ')
+      .replace(/^put down /i, 'drop ')
+      .replace(/^(?:give|offer|feed) (?:the )?(?:fruit|berry|apple) to /i, 'feed ')
+      .replace(/^pick (?!spores|mushroom)/i, 'take ')
       .toLowerCase()
       .replace(/[^a-z -]/g, ' ')
       .trim()
@@ -251,6 +285,7 @@ class SpellGraph {
   }
   unavailable(str) {
     const base = this.normalize(str).split(' at ')[0]
+    if (/^(feed|ring|play|eat berry)/.test(base)) return 'Pick up the right item first'
     if (['rain', 'call rain'].includes(base))
       return this.select('rain').length ? 'Already raining' : 'No moisture left in this clearing'
     if (base === 'shatter enemy' && !this.select('frozen').length)
@@ -284,7 +319,8 @@ function aimed(action, aim) {
     selector = 'farthest'
   else if (['caster', 'mage', 'witch', 'sorcerer', 'spellcaster', 'hex'].includes(label))
     selector = 'caster'
-  else if (['moth', 'cap', 'snail'].includes(canonical.get(label))) selector = canonical.get(label)
+  else if (['moth', 'cap', 'snail', 'mole', 'ghost', 'griffin'].includes(canonical.get(label)))
+    selector = canonical.get(label)
   else if (['heart', 'core', 'weak point', 'weak spot'].includes(label)) selector = 'heart'
   else if (['boss', 'elder', 'thorn elder', 'antlers', 'giant'].includes(label)) selector = 'elder'
   else if (['charging', 'rushing', 'charger'].includes(label)) selector = 'charging'
@@ -303,6 +339,9 @@ function selectFoe(foes, aim) {
   if (aim === 'farthest') return visible.at(-1)
   return visible.find((f) => {
     switch (aim) {
+      case 'mole':
+      case 'ghost':
+      case 'griffin':
       case 'cap':
       case 'moth':
       case 'snail':
@@ -312,7 +351,7 @@ function selectFoe(foes, aim) {
       case 'shield':
         return f.guard
       case 'caster':
-        return f.role === 'hex' || f.boss
+        return f.role === 'hex' || f.role === 'ghost' || f.boss
       case 'heart':
         return f.boss && !f.guard
       case 'elder':

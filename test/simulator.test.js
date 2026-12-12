@@ -90,7 +90,7 @@ test('shards from a grown stone do not wipe distant reinforcements', () => {
   assert.equal(result.win, false)
 })
 
-test('all eight encounters have a winning route at 60 WPM', () => {
+test('all eleven encounters have a winning route at 60 WPM', () => {
   const routes = [
     ['grow stone', 'reverse', 'shatter stone', 'fire enemy'],
     ['reflect', 'oil', 'burn enemy', 'shatter shield', 'throw stone'],
@@ -99,24 +99,35 @@ test('all eight encounters have a winning route at 60 WPM', () => {
     ['break shell', 'spark crystal', 'blast crystal', 'steal fire', 'burn enemy'],
     ['steal fire', 'harvest spores', 'grow seeds', 'burn vines', 'rain', 'volt'],
     ['break shell', 'reflect', 'charge crystal', 'blast crystal', 'oil', 'fire enemy'],
+    ['take berry', 'feed mole', 'throw big stone', 'reverse'],
+    ['take berry', 'feed mole', 'take bell', 'ring bell', 'reflect'],
+    ['take bell', 'ring bell', 'take flute', 'play flute', 'throw big stone'],
     [
       'steal fire',
       'reflect',
       'zap heart',
-      'break shield',
       'break shell',
       'charge crystal',
       'blast crystal',
-      'reflect',
+      'take bell',
+      'ring bell',
+      'zap heart',
+      'take bell',
+      'ring bell',
+      'zap heart',
     ],
   ]
   assert.equal(routes.length, sim.waveCount)
   routes.forEach((route, i) => {
     const result = sim.run(route, { wave: i + 1, wpm: 60, trace: true })
     assert.ok(result.win, 'wave ' + (i + 1))
+    if (i === 7) assert.ok(result.combos.includes('Tunnel friend'))
+    if (i === 8) assert.ok(result.combos.includes('Homeward call'))
+    if (i === 9) assert.ok(result.combos.includes('Duet'))
+    if (i === 10) assert.ok(result.combos.includes('Broken cadence'))
     if (i === 2) assert.ok(result.combos.includes('Borrowed flame'))
     if (i === 3) assert.ok(result.combos.includes('Brushfire'))
-    if (i === 7) assert.ok(result.combos.includes('Heartbreaker'))
+    if (i === sim.waveCount - 1) assert.ok(result.combos.includes('Heartbreaker'))
     if (i === 4) assert.ok(result.combos.includes('Prism storm'))
   })
 })
@@ -174,12 +185,12 @@ test('reacting to a ward costs typing time and preserves the loop', () => {
   )
 })
 
-test('the Elder hides its weak point again at half health', () => {
+test('the Elder hides its weak point again after the first movement', () => {
   const route = ['break shield', 'zap heart', 'reflect', 'zap core']
-  const result = sim.run(route, { wave: 8, seconds: 8.2, trace: true })
+  const result = sim.run(route, { wave: sim.waveCount, seconds: 8.2, trace: true })
   assert.ok(result.combos.includes('Heartbreaker'))
   const elder = result.foes.find((f) => f.role === 'elder')
-  assert.equal(elder.hp, 12)
+  assert.equal(elder.hp, 36)
   assert.equal(elder.guard, true)
   assert.equal(result.events.at(-1).text, 'zap core')
   assert.equal(result.events.at(-1).accepted, false)
@@ -233,4 +244,30 @@ test('each groove carries damage through its own final hit', () => {
       assert.equal(phase, 'walking')
     }
   assert.deepEqual([...counts].sort(), [2, 3, 4, 5, 6])
+})
+
+test('special crossings finish and carry the selected item', () => {
+  for (const [wave, item] of [
+    [7, null],
+    [8, 'berry'],
+    [9, 'bell'],
+    [10, 'flute'],
+  ]) {
+    const result = sim.checkTransition(wave, 490, 60, item && 'take ' + item)
+    assert.equal(result.phase, 'playing')
+    assert.equal(result.wave, wave + 1)
+    if (item) assert.equal(result.held, item)
+  }
+})
+
+test('the Elder survives short loops and a premature bell', () => {
+  for (const loop of [
+    ['break shield', 'zap heart'],
+    ['rain', 'volt'],
+    ['take bell', 'ring bell', 'zap heart'],
+  ]) {
+    const result = sim.run(loop, { wave: sim.waveCount, trace: true })
+    assert.equal(result.win, false)
+    assert.ok(!result.combos.includes('Broken cadence'))
+  }
 })

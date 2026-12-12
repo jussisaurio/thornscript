@@ -61,6 +61,12 @@ button,
   margin: 0.45em 0;
   gap: 6px;
 }
+#life.unlimited::after {
+  content: '∞';
+  color: #ffda8b;
+  font: bold 1.5em/1 Georgia, serif;
+  align-self: center;
+}
 #life svg {
   width: clamp(19px, 2vw, 36px);
   height: auto;

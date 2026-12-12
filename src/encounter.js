@@ -41,7 +41,7 @@ function hurtPlayer() {
     return
   }
   heroKick = 54
-  life--
+  if (!unlimitedHearts) life--
   hurt = 0.45
   shake = 12
   chain = 0
@@ -88,6 +88,16 @@ function steam() {
   float(700, -225, 'Steam veil', cyan)
 }
 function advanceThreats(dt) {
+  const elder = foes.find((f) => f.boss)
+  if (elder?.eclipse > 0) {
+    elder.eclipse -= dt
+    if (elder.eclipse <= 0) {
+      effects.push({ bolt: true, x: 178, age: 0, life: 0.45 })
+      shake = 18
+      hurtPlayer()
+      if (!life) return
+    }
+  }
   weatherClock += dt
   if (rain && weatherClock > 8) setWeather(false)
   beat -= dt
@@ -101,7 +111,8 @@ function advanceThreats(dt) {
   syncWard()
   if (ward) ward.x = ward.owner.x
   const caster = foes.find(
-    (f) => !f.flurry && !f.frozen && (f.boss || f.role === 'hex') && f.x < 1430
+    (f) =>
+      !f.flurry && !f.frozen && (f.boss || f.role === 'ghost' || f.role === 'hex') && f.x < 1430
   )
   if (orb) {
     orb.t = travelProgress(orb)
@@ -181,6 +192,7 @@ function advanceThreats(dt) {
       !f.guard &&
       !f.boss &&
       !species[f.role] &&
+      !visitors[f.role] &&
       f.role !== 'hex' &&
       f.x < (level === 0 ? 810 : 1030) &&
       f.x > 570 &&
@@ -216,6 +228,7 @@ function advanceThreats(dt) {
   syncParts()
 }
 function paintForest(ground) {
+  if (stages[level].realm != null) return drawRealm(stages[level].realm, ground)
   // The distant vista pans within a single painting. Crossfade at the grove.
   const blend = level >= 3 ? 1 : level === 2 && phase === 'walking' ? transition : 0
   function layer(img, seam) {
@@ -259,6 +272,7 @@ function paintThreat(f, w) {
   if (f.guard) {
     ctx.save()
     ctx.translate(x, -w * 0.46)
+    if (f.boss) ctx.scale(0.85, 0.78)
     ctx.strokeStyle = '#adffff'
     ctx.lineWidth = 4
     ctx.fillStyle = '#155be944'

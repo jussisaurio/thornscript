@@ -1,5 +1,16 @@
 // Each clue offers one word in context. Keep the command itself for the player.
 const clues = {
+  pocket: [
+    'You can *take* one thing into the next room.',
+    'Hands full? *Drop* something to set it down.',
+  ],
+  hungry: [
+    'Hear that stomach? Try to *feed* a hungry creature.',
+    'Red fruit is good to *eat*, too.',
+  ],
+  bells: ['The winged hunters fly home when the bells *ring*.'],
+  music: ['The violinists need someone to *play* the other part.'],
+  eclipse: ['A single *ring* can interrupt the eclipse.'],
   elder: [
     'The Elder’s *ward* hides a pulse beneath the bark.',
     'A heavy *stone* can crack that blue shell.',
@@ -72,6 +83,11 @@ function opportunities({ phase, orb, rush, foes, graph, rain }) {
   if (rush) keys.push('rush')
   const visible = foes.filter((f) => f.x <= 1450)
   const elder = visible.find((f) => f.boss)
+  if (elder?.eclipse > 0) keys.unshift('eclipse')
+  if (graph.select('held').length && graph.select('held')[0].noun === 'berry') keys.push('hungry')
+  if (visible.some((f) => f.role === 'ghost')) keys.push('music')
+  if (visible.some((f) => f.role === 'griffin')) keys.push('bells')
+  if (visible.some((f) => f.role === 'mole')) keys.push('pocket', 'hungry')
   if (elder) keys.push(elder.guard ? 'elder' : 'heart')
   if (visible.some((f) => f.brace)) keys.push('brace')
   if (visible.some((f) => f.frozen)) keys.push('ice')
@@ -135,6 +151,9 @@ const crossingTips = [
   'A crystal shell can become a weapon or a shield.',
   'Look for ways to combine gifts from different creatures.',
   'The storm is back. Watch for reflected magic.',
+  'Take something sweet. Underground, even the beasts get hungry.',
+  'A bell can call an entire flock home.',
+  'The dead still remember how to play a duet.',
   'The Elder draws lightning. Deal with its ward first.',
 ]
 const learned = new Set(),
@@ -163,6 +182,7 @@ function updateClue() {
   const next = keys.find((key) => !shown.has(key))
   const urgent =
     [
+      'eclipse',
       'orb',
       'return',
       'rush',

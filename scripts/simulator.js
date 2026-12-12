@@ -99,6 +99,9 @@ function driver() {
     }
     // Follow material chains, including multi-step transformations.
     for (const [w, actions] of [
+      [8, ['take berry']],
+      [9, ['take bell']],
+      [10, ['take flute']],
       [3, ['steal fire']],
       [4, ['harvest spores', 'grow seeds']],
       [5, ['break shell', 'spark crystal']],
@@ -146,7 +149,7 @@ function driver() {
       variant = 0,
       seed = 1,
       wpm = 60,
-      seconds = 32,
+      seconds = wave === waves.length ? 70 : 32,
       hz = 60,
       trace = false,
       guard = false,
@@ -216,8 +219,16 @@ function driver() {
       ...(trace
         ? {
             events,
+            held: graph.select('held')[0]?.noun,
             combos: [...journal.keys()],
-            foes: foes.map((f) => ({ hp: f.hp, guard: f.guard, spent: f.spent, role: f.role })),
+            foes: foes.map((f) => ({
+              act: f.act,
+              eclipse: f.eclipse,
+              hp: f.hp,
+              guard: f.guard,
+              spent: f.spent,
+              role: f.role,
+            })),
             rain,
           }
         : {}),
@@ -251,8 +262,12 @@ function driver() {
     for (let i = 0; i < 180; i++) tick(1 / 60)
     return { early, phase, casts, kills, front: foes[0].x }
   }
-  function checkTransition(wave, x, hz) {
+  function checkTransition(wave, x, hz, pickup) {
     start(wave, 0, 1)
+    if (pickup) {
+      input.value = pickup
+      cast()
+    }
     foes = foes.slice(0, 1)
     Object.assign(foes[0], { x, hp: 1, guard: false, rushed: true })
     input.value = 'spark'
@@ -263,7 +278,7 @@ function driver() {
       draw()
       frames++
     }
-    return { phase, wave: level + 1, depart, frames }
+    return { phase, wave: level + 1, depart, frames, held: graph.select('held')[0]?.noun }
   }
   // Capture the object graph together: wards, projectiles and material nodes
   // may refer to the same foe. Cloning the fields separately breaks targeting.
@@ -341,6 +356,7 @@ function driver() {
       beat,
     } = structuredClone(state))
     Object.setPrototypeOf(graph, SpellGraph.prototype)
+    departures.length = 0
     effects.length = dead.length = 0
     journal.clear()
     learned.clear()

@@ -17,7 +17,7 @@ if (
   wpm < 10 ||
   wpm > 200
 )
-  throw Error('Use --wave=1..8, --seed=integer and --wpm=10..200')
+  throw Error(`Use --wave=1..${sim.waveCount}, --seed=integer and --wpm=10..200`)
 const replay = option('replay', '')
 const { search, validate, score, diverse } = require('./search')
 const guard = args.includes('--guard')

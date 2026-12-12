@@ -19,6 +19,8 @@ function key(node) {
   const bucket = (x) => Math.round(x * 4)
   const foes = s.foes.map((f) => [
     f.role,
+    f.act,
+    bucket(f.eclipse || 0),
     f.hp,
     f.flurry?.index,
     f.flurry?.delays,
@@ -40,7 +42,16 @@ function key(node) {
     Math.round(f.recoil / 40),
   ])
   const items = [...s.graph.nodes.values()]
-    .map((o) => [o.noun, o.big, o.burning, o.charged, o.shard, o.stolen, s.foes.indexOf(o.owner)])
+    .map((o) => [
+      o.noun,
+      o.held,
+      o.big,
+      o.burning,
+      o.charged,
+      o.shard,
+      o.stolen,
+      s.foes.indexOf(o.owner),
+    ])
     .sort()
   const shots = s.shots.map((o) => [
     o.verb,
