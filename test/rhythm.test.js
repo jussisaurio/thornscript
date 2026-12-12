@@ -15,8 +15,8 @@ test('each song follows its local tempo through the final riff', () => {
       for (const duration of [0.28, 0.425, 0.59, 2.7, 3.7]) {
         const flight = clock.landing(duration)
         assert.ok(Math.abs(flight - duration) <= 0.126)
-        const eighths = clock.beatAt(t + flight, song) * 2
-        assert.ok(Math.abs(eighths - Math.round(eighths)) < 0.02)
+        const grid = clock.beatAt(t + flight, song) * 2
+        assert.ok(Math.abs(grid - Math.round(grid)) < 0.02)
       }
     }
   }
@@ -31,9 +31,9 @@ test('looping a song mid-flight keeps the projectile moving forward', () => {
   assert.equal(clock.travelProgress(shot), 1)
 })
 
-test('all four contacts stay one sixteenth apart across tempo drift', () => {
+test('rolls follow straight sixteenths through both recordings', () => {
   for (const song of clock.soundtrack)
-    for (const t of [0.09, 50.7, 115.08, 188.44]) {
+    for (const t of [0.09, 50.7, 115.08, 188.44, song.marks.at(-1) - 1]) {
       const delays = clock.fillDelays(t, song)
       assert.equal(delays[0], 0)
       assert.equal(delays.length, 4)
@@ -42,4 +42,16 @@ test('all four contacts stay one sixteenth apart across tempo drift', () => {
         assert.ok(Math.abs(gap - 0.25) < 0.001)
       }
     }
+})
+
+test('Ironworks follows the accelerating Midnight Ember Falls recording', () => {
+  const track = clock.soundtrack[1]
+  assert.equal(track.file, 'midnight-ember-falls')
+  for (const [seconds, beat] of [
+    [15.319, 32],
+    [121.229, 256],
+    [233.286, 496],
+  ]) {
+    assert.ok(Math.abs(clock.beatAt(seconds, track) - beat) < 0.02)
+  }
 })

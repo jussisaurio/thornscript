@@ -201,3 +201,27 @@ test('picking up items unlocks their uses and preserves the held target', () => 
   const carried = g.add('stone', 90, { held: true })
   assert.equal(g.resolve('throw rock').target, carried)
 })
+
+test('foundry materials use local names and keep the forest vocabulary usable', () => {
+  const g = new SpellGraph()
+  const scrap = g.add('scrap', 300)
+  const drum = g.add('drum', 500)
+  const burner = g.add('burner', 700)
+  g.add('enemy', 0)
+  for (const name of ['gear', 'scrap', 'scrap metal', 'rock', 'cog', 'steel gear']) {
+    assert.equal(g.resolve('throw big ' + name + ' at shield').target, scrap)
+  }
+  for (const text of ['fire drum', 'ignite oil drum', 'burn barrel']) {
+    const spell = g.resolve(text)
+    assert.equal(spell.target, drum)
+    assert.equal(spell.source, burner)
+  }
+  assert.equal(g.resolve('fire enemy').source, burner)
+  assert.equal(g.resolve('throw fire').target, burner)
+  assert.equal(g.resolve('oil').target, drum)
+  const rock = g.add('stone', 90, { held: true })
+  assert.equal(g.resolve('throw rock').target, rock)
+  assert.equal(g.resolve('throw scrap').target, scrap)
+  g.add('orb', 650, { payload: 'scrap' })
+  assert.equal(g.resolve('shoot cog').verb, 'shoot')
+})

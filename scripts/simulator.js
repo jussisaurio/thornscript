@@ -51,7 +51,7 @@ function createSimulator() {
 
 function driver() {
   // Mute presentation only. The real impact() still sets the freeze timer.
-  refresh = tell = note = burst = float = () => {}
+  showIntermission = refresh = tell = note = burst = float = () => {}
   modal = (kind) => {
     mode = kind
   }
@@ -99,12 +99,13 @@ function driver() {
     }
     // Follow material chains, including multi-step transformations.
     for (const [w, actions] of [
-      [8, ['take berry']],
-      [9, ['take bell']],
-      [10, ['take flute']],
-      [3, ['steal fire']],
-      [4, ['harvest spores', 'grow seeds']],
-      [5, ['break shell', 'spark crystal']],
+      [12, ['take berry']],
+      [13, ['take bell']],
+      [14, ['take flute']],
+      [16, ['take battery']],
+      [7, ['steal fire']],
+      [8, ['harvest spores', 'grow seeds']],
+      [9, ['break shell', 'spark crystal']],
     ]) {
       start(w, 0, 1)
       for (const action of actions) {
@@ -113,7 +114,7 @@ function driver() {
         collect()
       }
     }
-    start(2, 0, 1)
+    start(6, 0, 1)
     for (let i = 0; i < 20 && life; i++) {
       for (let j = 0; j < 15 && life; j++) tick(1 / 60)
       collect()
@@ -141,7 +142,9 @@ function driver() {
     return [...phrases].sort()
   }
   const countResources = () =>
-    [...graph.nodes.values()].filter((o) => props.has(o.noun) && o.noun !== 'ash').length
+    [...graph.nodes.values()].filter(
+      (o) => (props.has(o.noun) && o.noun !== 'ash') || stages[level].controls?.includes(o.noun)
+    ).length
   function run(
     loop,
     {
@@ -149,14 +152,35 @@ function driver() {
       variant = 0,
       seed = 1,
       wpm = 60,
-      seconds = wave === waves.length ? 70 : 32,
+      seconds = waves[wave - 1].some((row) => row[3] === 'elder') ? 70 : 32,
       hz = 60,
       trace = false,
       guard = false,
-      bankAt = 4,
+      player = null,
+      perks = [],
+      simulateRewards = false,
     } = {}
   ) {
     start(wave, variant, seed)
+    for (const id of perks) {
+      if (!Object.hasOwn(perkBook, id)) throw Error('Unknown perk ' + id)
+      progress.perks.add(id)
+    }
+    if (simulateRewards) {
+      let state = seed ^ 0x20c25
+      const draw = () => ((state = Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
+      for (let prior = 3; prior < wave; prior += 3) {
+        grantPerk(prior, draw)
+      }
+    }
+    const startingPerks = [...progress.perks]
+    startMeasure()
+    let typos = 0,
+      thinking = 0
+    // Separate from the game RNG so particle count never changes the next error.
+    let noise = seed ^ 0x98f1b1
+    const random = () => ((noise = Math.imul(noise, 1664525) + 1013904223) >>> 0) / 4294967296
+    if (player) wpm = player.wpm
     let frames = 0,
       index = 0,
       misses = 0,
@@ -166,34 +190,62 @@ function driver() {
       spent = 0
     const initial = foes.reduce((s, f) => s + f.hp, 0)
     const active = () => life > 0 && phase !== 'walking' && phase !== 'won' && frames < seconds * hz
-    while (active()) {
-      // React only to a currently visible ward. Pay the full typing time.
-      const text = guard && ward ? 'break shield' : loop[index++ % loop.length]
-      // One keystroke for Enter. Start from the first active combat frame.
-      const duration = Math.ceil(((text.length + 1) * 12 * hz) / wpm)
+    function advance(duration) {
       for (let i = 0; i < duration && active(); i++) {
         tick(1 / hz)
         frames++
         low = Math.min(low, life)
       }
+    }
+    while (active()) {
+      let intended
+      if (player) {
+        const delay = Math.round(hz * player.think * (0.65 + 0.7 * random()))
+        advance(delay)
+        if (!active()) break
+        thinking += delay / hz
+        const options = graph.choices()
+        intended = player.vocabulary.find((word) => {
+          if (word === 'absorb' && life === 5) return false
+          if (word === 'zap heart') return !!selectFoe(foes, 'heart')
+          if (word === 'feed mole' && !selectFoe(foes, 'mole')) return false
+          if (word === 'take bell' && foes.some((f) => f.boss && !f.eclipse)) return false
+          if (word === 'overload' && !rain && moisture) return false
+          if (word === 'take berry' && !selectFoe(foes, 'mole')) return false
+          if (word === 'take bell' && graph.select('held')[0]?.noun === 'flute') return false
+          return options.has(graph.normalize(word))
+        })
+        if (!intended) {
+          advance(Math.ceil(hz / 2))
+          continue
+        }
+      } else intended = guard && ward ? 'break shield' : loop[index++ % loop.length]
+      let text = intended
+      if (player && random() < player.typo) {
+        const pos = Math.floor(random() * text.length)
+        text = text.slice(0, pos) + (text[pos] === 'x' ? 'z' : 'x') + text.slice(pos + 1)
+        typos++
+      }
+      advance(Math.ceil(((text.length + 1) * 12 * hz) / wpm))
       if (!active()) break
       const before = casts,
         resources = countResources(),
         wet = rain
       keys += text.length + 1
       input.value = text
-      cast(streak >= bankAt)
+      cast()
       if (before === casts) misses++
       else spent += Math.max(0, resources - countResources()) + Number(wet && !rain)
       if (trace)
         events.push({
           at: +(frames / hz).toFixed(2),
           text,
+          intended,
           accepted: before !== casts,
           life,
           kills,
           streak,
-          bonus: shots.at(-1)?.bonus || 0,
+          mana: progress.mana,
         })
     }
     const hp = foes.reduce((s, f) => s + f.hp, 0)
@@ -213,12 +265,15 @@ function driver() {
       kills,
       casts,
       misses,
+      typos,
+      thinking,
       remainingWards: foes.filter((f) => f.guard).length,
       damage: initial - hp,
       seconds: +(frames / hz).toFixed(2),
       ...(trace
         ? {
             events,
+            perks: startingPerks,
             held: graph.select('held')[0]?.noun,
             combos: [...journal.keys()],
             foes: foes.map((f) => ({
@@ -226,6 +281,9 @@ function driver() {
               eclipse: f.eclipse,
               hp: f.hp,
               guard: f.guard,
+              x: Math.round(f.x),
+              wet: f.wet > 0,
+              clamped: f.clamped > 0,
               spent: f.spent,
               role: f.role,
             })),
@@ -278,11 +336,19 @@ function driver() {
       draw()
       frames++
     }
-    return { phase, wave: level + 1, depart, frames, held: graph.select('held')[0]?.noun }
+    return {
+      phase,
+      wave: level + 1,
+      depart,
+      frames,
+      music: song.file,
+      held: graph.select('held')[0]?.noun,
+    }
   }
   // Capture the object graph together: wards, projectiles and material nodes
   // may refer to the same foe. Cloning the fields separately breaks targeting.
   function snapshot() {
+    const knownCombos = [...journal]
     return {
       graph,
       foes,
@@ -294,6 +360,8 @@ function driver() {
       frozenNode,
       field,
       weatherClock,
+      progress,
+      knownCombos,
       musicTime,
       grooveIndex,
       accents,
@@ -307,7 +375,6 @@ function driver() {
       casts,
       life,
       streak,
-      queuedSpend,
       freeze,
       time,
       level,
@@ -320,6 +387,7 @@ function driver() {
     }
   }
   function restore(state) {
+    let knownCombos
     ;({
       graph,
       foes,
@@ -331,6 +399,8 @@ function driver() {
       frozenNode,
       field,
       weatherClock,
+      progress,
+      knownCombos,
       musicTime,
       grooveIndex,
       accents,
@@ -344,7 +414,6 @@ function driver() {
       casts,
       life,
       streak,
-      queuedSpend,
       freeze,
       time,
       level,
@@ -359,6 +428,7 @@ function driver() {
     departures.length = 0
     effects.length = dead.length = 0
     journal.clear()
+    for (const [name, recipe] of knownCombos) journal.set(name, recipe)
     learned.clear()
     input.value = ''
   }
@@ -444,7 +514,7 @@ function driver() {
         // Do not reward a typo or stale target as an intentional move.
         if (!graph.resolve(text)) continue
         input.value = text
-        cast(streak >= 4)
+        cast()
         if (casts === before.casts) continue
         const child = {
           state: snapshot(),
@@ -493,6 +563,15 @@ function driver() {
   return {
     run,
     candidates,
+    // Use real parser resolution with only persistent targets and incoming
+    // hazards available. Sampling both contexts catches dual-use verbs.
+    renewable(words) {
+      const scene = new SpellGraph()
+      scene.add('enemy', 0)
+      scene.add('orb', 600)
+      scene.add('rush', 900)
+      return words.filter((word) => scene.resolve(word))
+    },
     assets: [
       ...Object.values(images).map((image) => image.src),
       ...soundtrack.map((track) => 'art/' + track.file + '.mp3'),
@@ -502,6 +581,7 @@ function driver() {
     checkIntro,
     checkTransition,
     waveCount: waves.length,
+    stages: stages.map(({ name, id, why }) => ({ name, id, why })),
     root,
     expand,
   }

@@ -15,16 +15,18 @@ const soundtrack = [
     ],
   },
   {
-    file: 'asteroid',
-    title: 'Asteroid',
-    bpm: 135,
-    offset: 0.04,
+    file: 'midnight-ember-falls',
+    title: 'Midnight Ember Falls v2 (Remastered)',
+    // 496 beats across 233.21 seconds. The recording accelerates from ~126 to ~129.
+    bpm: 127.61,
+    offset: 0.072,
     marks: [
-      0.04, 3.595, 7.151, 10.707, 14.263, 17.819, 21.374, 24.93, 28.485, 32.04, 35.596, 39.152,
-      42.708, 46.264, 49.819, 53.375, 56.931, 60.485, 64.041, 67.597, 71.152, 74.708, 78.263,
-      81.819, 85.374, 88.93, 92.486, 96.042, 99.597, 103.153, 106.708, 110.264, 113.819, 117.375,
-      120.93, 124.486, 128.041, 131.596, 135.152, 138.708, 142.263, 145.818, 149.373, 152.929,
-      156.484, 160.041, 163.597, 167.152, 170.708, 174.263, 177.819, 181.374, 184.93,
+      0.072, 3.893, 7.704, 11.513, 15.319, 19.127, 22.934, 26.741, 30.544, 34.347, 38.146, 41.944,
+      45.738, 49.527, 53.311, 57.092, 60.873, 64.651, 68.43, 72.208, 75.988, 79.767, 83.543, 87.321,
+      91.097, 94.868, 98.639, 102.408, 106.173, 109.94, 113.701, 117.466, 121.229, 124.985, 128.743,
+      132.503, 136.259, 140.013, 143.764, 147.515, 151.267, 155.015, 158.76, 162.503, 166.246,
+      169.988, 173.724, 177.459, 181.188, 184.921, 188.648, 192.376, 196.1, 199.824, 203.547,
+      207.267, 210.99, 214.71, 218.428, 222.144, 225.857, 229.571, 233.286,
     ],
   },
 ]
@@ -38,8 +40,14 @@ function beatAt(t, { marks, bpm, offset } = song) {
   while (i && marks[i] > t) i--
   return 8 * (i + (t - marks[i]) / (marks[i + 1] - marks[i]))
 }
-function cueSong(boss) {
-  const next = soundtrack[Number(boss)]
+function secondsPerBeat(t = musicTime, source = song) {
+  const { marks, bpm } = source
+  if (!marks) return 60 / bpm
+  const i = Math.max(0, Math.min(marks.length - 2, Math.floor(beatAt(t, source) / 8)))
+  return (marks[i + 1] - marks[i]) / 8
+}
+function cueSong(world) {
+  const next = soundtrack[world - 1]
   if (next === song) return
   song = next
   musicTime = 0
@@ -56,11 +64,11 @@ function advanceMusic(dt) {
     musicTime += Math.abs(delta) > 0.09 ? delta : delta * 0.25
   }
 }
-// Fit travel to a nearby eighth note. Short contact animations use sixteenths.
+// Both arrangements use eighth-note landings and straight sixteenth-note rolls.
 function landing(delay, division = 2) {
   const b = beatAt(musicTime + delay)
   const target = Math.round(b * division) / division
-  return Math.max(0.001, delay + ((target - b) * 60) / song.bpm)
+  return Math.max(0.001, delay + (target - b) * secondsPerBeat(musicTime + delay))
 }
 // A counter takes effect on Enter. Its burst follows the shortest subdivision.
 function accent(x, y, color, large) {
@@ -86,7 +94,7 @@ function contact(f) {
   return true
 }
 
-// Vary the length of the roll, with exactly one contact per sixteenth.
+// Vary the length of the roll, with exactly one contact per subdivision.
 const grooves = [4, 3, 5, 2, 6]
 let grooveIndex = 0
 function nextGroove() {

@@ -45,7 +45,7 @@
         </div>
         <div id="life"></div>
         <div class="stats"><span id="wpm">0 WPM</span><span id="streak">0 CLEAN</span></div>
-        <div id="cash"></div>
+        <div id="mana"></div>
         <div id="weather" title="One storm per clearing"></div>
       </div>
       <div class="place">
@@ -92,6 +92,21 @@
         ><button id="hint" title="Pause for a hint (?)">? &nbsp; Hint</button>
       </div>
     </footer>
+    <dialog id="intermission" aria-labelledby="victoryTitle">
+      <div class="curtain">
+        <div class="finale">
+          <div class="victorySeal" aria-hidden="true"><div></div></div>
+          <div class="eyebrow">✦ &nbsp; WORLD I &nbsp; · &nbsp; FOREST CLEARED &nbsp; ✦</div>
+          <h1 id="victoryTitle" tabindex="-1">The Thorn Elder falls</h1>
+          <div id="scoreline"></div>
+          <p id="highlight"></p>
+          <h2 id="giftPrompt"></h2>
+          <div id="gifts"></div>
+          <p id="saveNote" role="status"></p>
+          <button id="nextWorld">Enter the Ironworks <kbd>↵</kbd></button>
+        </div>
+      </div>
+    </dialog>
     <dialog id="panel">
       <div class="eyebrow">✦ &nbsp; THORNSCRIPT &nbsp; ✦</div>
       <h1></h1>
@@ -122,7 +137,12 @@
     <script src="src/hits.js"></script>
     <script src="src/typing.js"></script>
     <script src="src/relics.js"></script>
+    <script src="src/factory.js"></script>
+    <script src="src/machinery.js"></script>
     <script src="src/realms.js"></script>
+    <script src="src/heckles.js"></script>
+    <script src="src/intermission.js"></script>
+    <script src="src/perks.js"></script>
     <script src="src/game.js"></script>
   </body>
 </html>

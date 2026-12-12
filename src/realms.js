@@ -3,6 +3,7 @@ function crossing() {
 }
 
 function drawRealm(id, g) {
+  if (id >= 4) return drawFactory(id, g)
   const pulse = 0.5 + 0.5 * Math.cos(beatAt(musicTime) * Math.PI * 2)
   const tint = ['#36ecff', '#ffbf67', '#dc8aff', '#ff582b'][id]
   if (id === 3) {
@@ -75,6 +76,7 @@ function drawCrossing(kind, g) {
   const u = transition,
     t = u * u * (3 - 2 * u),
     arc = Math.sin(Math.PI * t)
+  if (kind === 'shutter') return drawShutter(g, t)
   const id = stages[level + 1].realm
   const lift = kind === 'lift',
     fall = kind === 'fall',
@@ -216,5 +218,47 @@ function drawEclipse(f, g) {
   ctx.lineWidth = 5
   ctx.strokeText(heading, 0, -9)
   ctx.fillText(heading, 0, -9)
+  ctx.restore()
+}
+
+const machineSize = { bot: 164, drone: 142, king: 240 }
+function drawMachine(role, x, y, w, stride) {
+  const img = images.robots
+  if (!img.naturalWidth) return
+  const [top, bottom] = role === 'bot' ? [0, 334] : role === 'drone' ? [365, 658] : [671, 1060]
+  const frame = Math.floor(role === 'drone' ? beatAt(musicTime) * 2 + 40 : stride * 0.53) % 4
+  const h = ((bottom - top) * w) / 362
+  ctx.drawImage(img, 362 * frame, top, 362, bottom - top, x - w / 2, y - h, w, h)
+}
+
+function drawShutter(g, t) {
+  const cover = Math.min(1, 4 * Math.min(t, 1 - t))
+  if (t < 0.5) paintForest(g)
+  else drawRealm(stages[level + 1].realm, g)
+  pose('mage', 0, 178, g, 172)
+  ctx.save()
+  const h = H * 0.5 * cover
+  for (const s of [-1, 1]) {
+    ctx.save()
+    ctx.translate(0, s === 1 ? 0 : H)
+    ctx.scale(1, s)
+    ctx.fillStyle = '#101628'
+    ctx.fillRect(0, 0, 1440, h)
+    for (let i = 0; i < 16; i++) {
+      ctx.fillStyle = '#242e43'
+      ctx.fillRect(0, h - 51 - i * 50, 1440, 43)
+      ctx.fillStyle = '#ffb327'
+      ctx.fillRect(i * 96, h - 19, 58, 14)
+    }
+    ctx.restore()
+  }
+  if (cover === 1) {
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 44px Georgia'
+    ctx.fillStyle = '#0a0d19'
+    ctx.fillRect(319, H * 0.5 - 54, 802, 108)
+    ctx.fillStyle = gold
+    ctx.fillText('WORLD II   ✦   THE IRONWORKS', 720, H * 0.5 + 15)
+  }
   ctx.restore()
 }

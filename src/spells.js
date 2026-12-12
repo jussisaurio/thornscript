@@ -8,6 +8,10 @@ for (const [word, synonyms] of Object.entries(vocabulary.reviewed))
   for (const key of synonyms.split(' ')) if (!canonical.has(key)) canonical.set(key, word)
 
 const materials = {
+  belt: [],
+  valve: [],
+  piston: [],
+  battery: ['keepsake'],
   berry: ['keepsake'],
   bell: ['keepsake'],
   flute: ['keepsake'],
@@ -17,6 +21,9 @@ const materials = {
   vines: ['tangled'],
   shell: ['carapace'],
   crystal: ['conductor'],
+  scrap: ['solid', 'portable', 'heavy'],
+  drum: ['solid', 'portable', 'fuel', 'container'],
+  burner: ['hot'],
   stone: ['solid', 'portable', 'heavy'],
   barrel: ['solid', 'portable', 'fuel', 'container'],
   wood: ['portable', 'fuel'],
@@ -60,7 +67,7 @@ const rules = [
   ['blast', ['burning'], 'Explode across the field'],
   ['scatter', ['powder'], 'Blind and slow the pack'],
   ['throw', ['hot'], 'Sling a flame and leave ash'],
-  ['push', ['alive'], 'Force the pack back'],
+  ['push', ['alive'], 'Push nearby enemies back or interrupt a charge'],
   ['spark', [], 'Strike the nearest foe'],
 ]
 class SpellGraph {
@@ -104,6 +111,10 @@ class SpellGraph {
     }
     if (held) {
       emit('drop ' + held.noun, 'drop', held, 'Put it back on the ground')
+      if (held.noun === 'battery') {
+        emit('overload battery', 'overload', held, 'Short out wet machines')
+        emit('absorb battery', 'power', held, 'Convert the charge into a ward')
+      }
       if (held.noun === 'berry') {
         for (const target of ['mole', 'griffin', 'enemy'])
           emit('feed ' + target, 'feed', held, 'Befriend a hungry creature')
@@ -157,9 +168,35 @@ class SpellGraph {
       const action = out.get(source)
       if (action) out.set(phrase, action)
     }
+    const belt = this.select('belt')[0],
+      valve = this.select('valve')[0],
+      piston = this.select('piston')[0]
+    if (belt) {
+      emit('reverse belt', 'backdrive', belt, 'Reverse the conveyor')
+      emit('jam gears', 'jam', belt, 'Seize the drive and pin grounded machines')
+      for (const text of ['clear belt', 'jam belt', 'break gears', 'clear gears', 'freeze gears'])
+        alias(text, 'jam gears')
+    }
+    if (valve) {
+      emit('vent steam', 'vent', valve, 'Ground drones and soak the line')
+      for (const text of [
+        'steam',
+        'vent valve',
+        'drop steam',
+        'call steam',
+        'turn valve',
+        'steam valve',
+      ])
+        alias(text, 'vent steam')
+    }
+    if (piston) {
+      emit('slam piston', 'slam', piston, 'Crush a cluster of grounded machines')
+      for (const text of ['piston', 'drop piston', 'call piston']) alias(text, 'slam piston')
+    }
     if (held) alias('drop', 'drop ' + held.noun)
     alias('feed', 'feed enemy')
     alias('feed berry', 'feed enemy')
+    alias('overload', 'overload battery')
     alias('ring', 'ring bell')
     alias('play', 'play flute')
     alias('absorb fire', 'absorb wings')
@@ -185,6 +222,7 @@ class SpellGraph {
     alias('freeze', out.has('freeze rain') ? 'freeze rain' : 'freeze orb')
     alias('shatter freeze', 'shatter enemy')
     alias('shatter frozen enemy', 'shatter enemy')
+    if (!out.has('pour barrel') && out.has('pour drum')) alias('pour barrel', 'pour drum')
     alias('pour oil', 'pour barrel')
     alias('oil enemy', 'pour barrel')
     alias('oil', 'pour barrel')
@@ -201,6 +239,20 @@ class SpellGraph {
     alias('reflect', out.has('reflect orb') ? 'reflect orb' : 'reflect rush')
     return out
   }
+  // A carried forest item keeps its own name. Otherwise familiar commands
+  // bind to its local counterpart, including a projectile being returned.
+  localNoun(word, payload) {
+    const base = canonical.get(word) || word
+    const local = { stone: 'scrap', barrel: 'drum', fire: 'burner' }[base]
+    if (base === 'gears' && payload === 'scrap') return 'scrap'
+    if (word === 'drum' && (payload === 'drum' || this.index.get('drum')?.size)) return 'drum'
+    if (
+      local &&
+      (payload === local || (!this.index.get(base)?.size && this.index.get(local)?.size))
+    )
+      return local
+    return base
+  }
   normalize(str, explicitAim = false) {
     if (
       /^(shoot|spark|zap|hit|strike|pierce) (?:the )?(heart|core|weak spot|weak point)$/i.test(
@@ -216,7 +268,7 @@ class SpellGraph {
       .match(/^(shoot|zap|spark)(?:\s+(?:at\s+)?(?:the\s+)?(?:incoming\s+)?([a-z]+))?[.!?]*$/)
     if (shot && !explicitAim) {
       const incoming = this.select('orb')[0]
-      const noun = canonical.get(shot[2])
+      const noun = this.localNoun(shot[2], incoming?.payload)
       if (
         noun === 'orb' ||
         (incoming && noun && noun === incoming.payload) ||
@@ -250,6 +302,10 @@ class SpellGraph {
     // Normalize common constructions without enumerating every possible noun.
     const normalized = tokens
       .join(' ')
+      .replace(/convey[oe]r belt/g, 'belt')
+      .replace(/\b(?:scrap metal|metal scrap|scrap gear|steel gear)\b/g, 'scrap')
+      .replace(/\b(?:oil|fuel) drum\b/g, 'drum')
+      .replace(/\b(?:gas|industrial) burner\b/g, 'burner')
       .replace(/^set (.+) (?:on fire|ablaze|alight)$/, 'burn $1')
       .replace(/^set fire to (.+)$/, 'burn $1')
       .replace(/^turn (.+) (?:back|around)$/, 'reflect $1')
@@ -268,11 +324,22 @@ class SpellGraph {
     if (/^(break|crack|smash|shatter|crush) shell$/.test(normalized)) return 'break shell'
     if (normalized === 'charge crystal') return 'spark crystal'
     const words = normalized.split(' ').map((w) => canonical.get(w) || w)
+    if (words.length > 1) {
+      const last = words.length - 1
+      const noun = this.localNoun(
+        normalized.split(' ')[last],
+        ['absorb', 'reflect'].includes(words[0]) ? this.select('orb')[0]?.payload : null
+      )
+      if (noun === 'gears' && ['throw', 'take', 'drop', 'grow', 'shatter'].includes(words[0]))
+        words[last] = 'scrap'
+      else if (['scrap', 'drum', 'burner'].includes(noun)) words[last] = noun
+    }
+    if (words.join(' ') === 'reflect belt') return 'reverse belt'
     // Infusion is distinct from launching a projectile.
     if (
       words.length === 2 &&
       ['fire', 'burning'].includes(words[0]) &&
-      ['barrel', 'wood', 'enemy'].includes(words[1])
+      ['barrel', 'drum', 'wood', 'enemy'].includes(words[1])
     )
       words[0] = 'burn'
     if (words.length > 1 && words.at(-1) !== 'fire') {
@@ -319,7 +386,11 @@ function aimed(action, aim) {
     selector = 'farthest'
   else if (['caster', 'mage', 'witch', 'sorcerer', 'spellcaster', 'hex'].includes(label))
     selector = 'caster'
-  else if (['moth', 'cap', 'snail', 'mole', 'ghost', 'griffin'].includes(canonical.get(label)))
+  else if (
+    ['oak', 'bot', 'drone', 'king', 'moth', 'cap', 'snail', 'mole', 'ghost', 'griffin'].includes(
+      canonical.get(label)
+    )
+  )
     selector = canonical.get(label)
   else if (['heart', 'core', 'weak point', 'weak spot'].includes(label)) selector = 'heart'
   else if (['boss', 'elder', 'thorn elder', 'antlers', 'giant'].includes(label)) selector = 'elder'
@@ -339,6 +410,10 @@ function selectFoe(foes, aim) {
   if (aim === 'farthest') return visible.at(-1)
   return visible.find((f) => {
     switch (aim) {
+      case 'oak':
+      case 'bot':
+      case 'drone':
+      case 'king':
       case 'mole':
       case 'ghost':
       case 'griffin':
@@ -351,11 +426,11 @@ function selectFoe(foes, aim) {
       case 'shield':
         return f.guard
       case 'caster':
-        return f.role === 'hex' || f.role === 'ghost' || f.boss
+        return f.role === 'drone' || f.role === 'hex' || f.role === 'ghost' || f.boss
       case 'heart':
-        return f.boss && !f.guard
+        return (f.boss || f.role === 'king') && !f.guard
       case 'elder':
-        return f.boss
+        return f.boss || f.role === 'king'
       case 'charging':
         return f.dash || f.windup > 0
       case 'wet':

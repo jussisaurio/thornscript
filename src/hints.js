@@ -1,5 +1,14 @@
 // Each clue offers one word in context. Keep the command itself for the player.
 const clues = {
+  foundry: ['Heavy *scrap* can crack a ward.'],
+  redDrum: ['The red *drum* has a flammable warning.', 'Try to *pour* what’s inside.'],
+  drive: ['What if the belt ran in *reverse*?', 'A *jam* in the gears could pin their feet.'],
+  steamworks: ['A hiss from the *valve*. Drones hate moisture.', 'Try to *vent* the pressure.'],
+  press: ['Wait for a tight group under the *piston*.', 'You can *slam* the press down.'],
+  drone: ['Rain can ground a *drone*.'],
+  machine: ['Try to *take* a power cell.'],
+  battery: ['Wet circuitry hates an *overload*.', 'You could *drain* that cell for protection.'],
+  king: ['Break the ward to expose the clockwork *core*.'],
   pocket: [
     'You can *take* one thing into the next room.',
     'Hands full? *Drop* something to set it down.',
@@ -43,11 +52,11 @@ const clues = {
     'Even one *spark* might fill that gem.',
   ],
   charged: ['That humming gem is ready to *blast*.'],
-  start: ['Try to *throw* something you can see. Press Enter to cast.'],
+  start: ['Even a small hand can *throw* something heavy.'],
   orb: [
     'The red *orb* holds magic you can steal.',
     'Low on hearts? *Absorb* incoming magic.',
-    'A little cold can turn magic into *stone*.',
+    'A little *cold* can turn magic into something solid.',
   ],
   return: [
     'Those red sparks mean you can *catch* it.',
@@ -62,7 +71,10 @@ const clues = {
     'Something burning is ready to *explode*.',
   ],
   grown: ['Bigger things scatter more pieces when they *shatter*.'],
-  rain: ['Wet fur conducts *lightning*.', 'What would happen if the raindrops began to *freeze*?'],
+  rain: [
+    'Wet enemies conduct *lightning*.',
+    'What would happen if the raindrops began to *freeze*?',
+  ],
   shield: ['That blue *shield* looks brittle.', 'Add *at* to aim past the nearest foe.'],
   fuel: [
     'Wood catches *fire*. What here is made of wood?',
@@ -82,12 +94,20 @@ function opportunities({ phase, orb, rush, foes, graph, rain }) {
   if (orb) keys.push(orb.payload ? 'return' : 'orb')
   if (rush) keys.push('rush')
   const visible = foes.filter((f) => f.x <= 1450)
+  if (graph.select('valve').length && visible.some((f) => f.role === 'drone' && !(f.wet > 0)))
+    keys.push('steamworks')
+  if (graph.select('belt').length) keys.push('drive')
+  if (graph.select('piston').length) keys.push('press')
   const elder = visible.find((f) => f.boss)
   if (elder?.eclipse > 0) keys.unshift('eclipse')
   if (graph.select('held').length && graph.select('held')[0].noun === 'berry') keys.push('hungry')
   if (visible.some((f) => f.role === 'ghost')) keys.push('music')
   if (visible.some((f) => f.role === 'griffin')) keys.push('bells')
   if (visible.some((f) => f.role === 'mole')) keys.push('pocket', 'hungry')
+  if (graph.select('held')[0]?.noun === 'battery') keys.push('battery')
+  if (visible.some((f) => f.role === 'king')) keys.push('king')
+  if (visible.some((f) => f.role === 'drone' && !rain)) keys.push('drone')
+  if (graph.select('battery').length) keys.push('machine')
   if (elder) keys.push(elder.guard ? 'elder' : 'heart')
   if (visible.some((f) => f.brace)) keys.push('brace')
   if (visible.some((f) => f.frozen)) keys.push('ice')
@@ -105,7 +125,9 @@ function opportunities({ phase, orb, rush, foes, graph, rain }) {
   if (has('shell')) keys.push('snail')
   if (rain) keys.push('rain')
   if (visible.some((f) => f.guard)) keys.push('shield')
-  if (has('barrel') && !has('burning') && has('hot')) keys.push('fuel')
+  if (has('scrap')) keys.push('foundry')
+  if (has('drum') && !has('burning')) keys.push('redDrum')
+  else if (has('barrel') && !has('burning') && has('hot')) keys.push('fuel')
   if (has('ash')) keys.push('ash')
   if (!rain && !has('dry')) keys.push('weather')
   if (graph.select('portable').some((o) => !o.big)) keys.push('size')
@@ -119,6 +141,11 @@ function learnedClues(action, orb, rush, foes, burning) {
   const keys = ['start']
   if (aim) keys.push('aim')
   const lesson = {
+    scrap: 'foundry',
+    drum: 'redDrum',
+    belt: 'drive',
+    valve: 'steamworks',
+    piston: 'press',
     wings: 'moth',
     spores: 'cap',
     seeds: 'seeds',
@@ -131,9 +158,10 @@ function learnedClues(action, orb, rush, foes, burning) {
   if (target?.noun === 'orb') keys.push(orb?.payload ? 'return' : 'orb')
   if (target?.noun === 'rush' || (verb === 'push' && rush)) keys.push('rush')
   if (verb !== 'throw' && foes.some((f) => f.brace)) keys.push('brace')
-  if (target?.noun === 'shield' || (aim === 'shield' && target?.noun === 'stone'))
+  if (target?.noun === 'shield' || (aim === 'shield' && ['stone', 'scrap'].includes(target?.noun)))
     keys.push('shield')
-  if ((verb === 'burn' && target?.noun === 'barrel') || verb === 'pour') keys.push('fuel')
+  if ((verb === 'burn' && ['barrel', 'drum'].includes(target?.noun)) || verb === 'pour')
+    keys.push('fuel')
   if (verb === 'burn' && foes.some((f) => f.oil)) keys.push('oil')
   if (verb === 'blast' || (verb === 'push' && burning)) keys.push('blaze')
   if (verb === 'shatter' && target?.frozen) keys.push('ice')
@@ -145,6 +173,10 @@ function learnedClues(action, orb, rush, foes, burning) {
 }
 
 const crossingTips = [
+  'Something blue flickers through the trees.',
+  'The next pack travels shoulder to shoulder.',
+  'A red spark drifts upstream.',
+  'A heavy footfall follows the patter of little feet.',
   'Look up. Storm clouds change which spells work.',
   'Something with burning wings circles the next clearing.',
   'Watch for a trail of green healing spores.',
@@ -155,6 +187,9 @@ const crossingTips = [
   'A bell can call an entire flock home.',
   'The dead still remember how to play a duet.',
   'The Elder draws lightning. Deal with its ward first.',
+  'The floor moves. Which way should it run?',
+  'A wet drone drops into reach of the press.',
+  'Even a clockwork king has a heart.',
 ]
 const learned = new Set(),
   shown = new Set()
@@ -165,7 +200,7 @@ let activeClue = '',
   page = 0
 function sceneClues() {
   return opportunities({
-    phase: level === 0 && !casts ? 'ready' : phase,
+    phase: level === 0 && !casts && phase === 'playing' ? 'ready' : phase,
     orb,
     rush: rushNode,
     foes,
@@ -208,9 +243,11 @@ function updateClue() {
       : 'Spell ready for the next wave'
     : phase === 'walking'
       ? crossingTips[level]
-      : activeClue
-        ? clues[activeClue][0]
-        : 'Tab · Spellbook     ✦     Esc · Pause'
+      : heckle && !journal.has('Last word') && !foes.some((f) => f.eclipse > 0)
+        ? 'Type their *own words* back to interrupt them.'
+        : activeClue
+          ? clues[activeClue][0]
+          : 'Tab · Spellbook     ✦     Esc · Pause'
   if (text !== displayed) {
     displayed = text
     $('clue').innerHTML = clueText(text)

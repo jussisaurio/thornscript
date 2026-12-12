@@ -47,6 +47,31 @@ function useRelic(verb, o, friend) {
     }
     return true
   }
+  if (verb === 'overload' || verb === 'power') {
+    graph.remove(o)
+    if (verb === 'power') {
+      crystalWard = true
+      combo('Backup power', 'Drain a battery to block one hit')
+    } else {
+      const volley = {}
+      for (const f of foes) {
+        if (!machineSize[f.role] || f.x > 1450) continue
+        const shorted = f.wet > 0
+        if (shorted) {
+          f.guard = false
+          f.wet = 0
+          combo('Short circuit', 'Get machines wet and overload a battery')
+        }
+        f.slow = 4
+        effects.push({ bolt: true, x: f.x, life: 0.36, age: 0 })
+        strike(f, shorted ? 6 : 2, cyan, 42, true, volley)
+      }
+      syncWard()
+      syncRush()
+    }
+    burst(100, -120, 44, cyan, 245)
+    return true
+  }
   if (!['snack', 'feed', 'play', 'ring'].includes(verb)) return false
   graph.remove(o)
   const nearby = foes.filter((f) => f.x <= 1450 && !f.flurry && !f.reversed)
@@ -121,7 +146,20 @@ function drawRelic(noun, x, y) {
   )
   ctx.strokeStyle = '#391739'
   ctx.lineWidth = 4
-  if (noun === 'berry') {
+  if (noun === 'battery') {
+    ctx.fillStyle = metal
+    ctx.fillRect(-10, -37, 20, 12)
+    ctx.fillStyle = '#102234'
+    ctx.beginPath()
+    ctx.roundRect(-22, -29, 44, 62, 7)
+    ctx.fill()
+    ctx.strokeStyle = gold
+    ctx.stroke()
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i === 3 ? '#ccff9f' : '#42ffb2'
+      ctx.fillRect(-15, 16 - i * 13, 30, 9)
+    }
+  } else if (noun === 'berry') {
     for (const s of [-1, 1]) leafOval(s * 9, -24, 16, 7, s * -0.53, '#37852d')
     for (const [a, b] of [
       [-11, -5],

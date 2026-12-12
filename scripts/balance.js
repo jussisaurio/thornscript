@@ -35,6 +35,22 @@ const width = Number(option('width', 12)),
 if (![width, depth].every((n) => Number.isSafeInteger(n) && n > 0))
   throw Error('Use positive integral width and depth')
 const waves = option('wave') ? [wave] : Array.from({ length: sim.waveCount }, (_, i) => i + 1)
+if (args.includes('--players')) {
+  const { measurePlayers } = require('./players')
+  const rows = measurePlayers(sim, waves, seed, !args.includes('--no-perks'))
+  if (args.includes('--json')) console.log(JSON.stringify(rows))
+  else console.table(rows)
+  return
+}
+const { audit, reportAudit } = require('./audit')
+const auditOnly = args.includes('--audit')
+const risks = audit(sim, { waves, wpm, seed, full: auditOnly })
+if (!args.includes('--json')) reportAudit(risks)
+if (auditOnly) {
+  if (args.includes('--json')) console.log(JSON.stringify(risks))
+  process.exitCode = 0
+  return
+}
 const pool = new Map()
 const stats = { expanded: 0, merged: 0, ticks: 0, trials: 0 }
 for (const w of waves) {
@@ -90,7 +106,7 @@ for (const { loop } of promote(cross, 3)) {
   }
 }
 results.sort((a, b) => b.wins - a.wins || b.perfect - a.perfect || b.score - a.score)
-if (args.includes('--json')) console.log(JSON.stringify({ stats, screen, cross, results }))
+if (args.includes('--json')) console.log(JSON.stringify({ stats, risks, screen, cross, results }))
 else {
   console.log(
     `${stats.expanded} branches, ${stats.merged} merged, ${pool.size} loops, ${stats.trials} replays`

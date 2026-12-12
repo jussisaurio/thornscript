@@ -30,7 +30,13 @@ class TypingSpeed {
     return Math.round((12 * this.total) / Math.max(3, this.seconds))
   }
 }
-function streakBonus(n) {
-  return n >= 12 ? 8 : n >= 8 ? 5 : n >= 4 ? 2 : 0
+const manaEvery = 3
+const manaCap = 2
+function cleanCast() {
+  bestStreak = Math.max(bestStreak, ++streak)
+  if (streak % manaEvery === 0 && progress.mana < manaCap) {
+    progress.mana++
+    float(178, -215, '+1 Typo Mana', cyan)
+  }
 }
-if (typeof module !== 'undefined') module.exports = { TypingSpeed, streakBonus }
+if (typeof module !== 'undefined') module.exports = { TypingSpeed }

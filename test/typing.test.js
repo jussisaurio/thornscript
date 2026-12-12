@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { TypingSpeed, streakBonus } = require('../src/typing')
+const { TypingSpeed } = require('../src/typing')
 const sim = require('../scripts/simulator').createSimulator()
 
 test('WPM measures typed characters including spaces and expires idle keys', () => {
@@ -20,22 +20,27 @@ test('WPM measures typed characters including spaces and expires idle keys', () 
   assert.equal(meter.average, 0)
 })
 
-test('a clean streak can be held, spent once or lost on a correction', () => {
-  assert.deepEqual([3, 4, 7, 8, 11, 12, 17].map(streakBonus), [0, 2, 2, 5, 5, 8, 8])
-  const run = (text, bankAt) =>
-    sim.run(['push', 'push', 'push', 'push', 'rain', text], {
-      trace: true,
-      wpm: 120,
-      seconds: 4.7,
-      bankAt,
-    }).events
-  const spent = run('zap', 4)
-  assert.equal(spent[4].streak, 5)
-  assert.equal(spent[5].bonus, 2)
-  assert.equal(spent[5].streak, 0)
-  assert.equal(run('zap', 8)[5].streak, 6)
-  const fixed = run('thorw rock', 4)[5]
-  assert.equal(fixed.accepted, true)
-  assert.equal(fixed.bonus, 0)
-  assert.equal(fixed.streak, 0)
+test('typo mana spends automatically and recharges after three clean casts', () => {
+  const events = sim.run(['thorw rock', 'thorw barrel', 'zap', 'zap', 'zap', 'thorw barrel'], {
+    wave: 1,
+    trace: true,
+    wpm: 180,
+    seconds: 5,
+  }).events
+  assert.deepEqual(
+    Array.from(events.slice(0, 6), (e) => [e.accepted, e.mana, e.streak]),
+    [
+      [true, 0, 0],
+      [false, 0, 0],
+      [true, 0, 1],
+      [true, 0, 2],
+      [true, 1, 3],
+      [true, 0, 0],
+    ]
+  )
+})
+test('mana caps at two and exact casts keep counting', () => {
+  const events = sim.run(['zap'], { wave: 2, trace: true, wpm: 180, seconds: 3 }).events
+  assert.equal(events[5].mana, 2)
+  assert.equal(events[5].streak, 6)
 })

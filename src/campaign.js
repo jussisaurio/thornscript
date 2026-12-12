@@ -1,7 +1,66 @@
-// Each encounter introduces a resource before it appears in a mixed group.
+// Designer notes travel with the encounter. Keep the rationale out of the player HUD.
 const stages = [
   {
+    id: 'whisperwood',
     name: 'The Whisperwood',
+    why: 'Give a new typist two separate attempts. The first imp stumbles over the scenery and the second arrives late enough to try a different object.',
+    quiet: true,
+    items: [
+      ['stone', 425],
+      ['fire', 635],
+      ['barrel', 830],
+    ],
+    pack: [
+      [1040, 2, 94],
+      [1860, 2, 95],
+    ],
+  },
+  {
+    id: 'gate',
+    name: 'The Blue Gate',
+    why: 'One slow oak guard isolates the ward. Two stones allow a failed experiment and a follow-up before contact.',
+    quiet: true,
+    items: [
+      ['stone', 385],
+      ['wood', 587],
+      ['stone', 792],
+    ],
+    pack: [[1220, 3, 57, 'oak']],
+  },
+  {
+    id: 'cinders',
+    name: 'Cinder Glade',
+    why: 'Keep three imps within one splash. A barrel beside a flame makes a spectacular discovery possible before anyone rushes.',
+    quiet: true,
+    items: [
+      ['stone', 360],
+      ['barrel', 595],
+      ['fire', 735],
+    ],
+    pack: [
+      [1000, 2, 70],
+      [1190, 2, 74],
+      [1380, 3, 78],
+    ],
+  },
+  {
+    id: 'echo',
+    name: 'Echo Crossing',
+    why: 'Give the first orb the whole stage and a long flight. Returning it can end the fight, but interception, healing and ordinary attacks work too.',
+    quiet: true,
+    orbDelay: 1.2,
+    flight: 6,
+    items: [
+      ['stone', 460],
+      ['fire', 727],
+    ],
+    pack: [[1270, 3, 48, 'hex']],
+  },
+  {
+    id: 'crossroads',
+    why: 'Mix the first three lessons with a rush. A charger can break the ward behind it, or a player can aim past it.',
+    name: 'Briar Crossroads',
+    rushAt: 690,
     items: [
       ['stone', 445],
       ['fire', 650],
@@ -9,12 +68,16 @@ const stages = [
     ],
     pack: [
       [1040, 2, 130],
-      [1310, 4, 108, 'guard'],
-      [1910, 3, 155],
+      [1310, 4, 88, 'guard'],
+      [2040, 3, 122],
     ],
   },
   {
+    id: 'stormbridge',
+    why: 'Natural rain puts a free storm in reach. Two wards keep lightning from answering everything.',
     name: 'Stormbridge',
+    orbDelay: 0.7,
+    flight: 5.2,
     wet: true,
     items: [
       ['stone', 345],
@@ -23,13 +86,14 @@ const stages = [
       ['fire', 865],
     ],
     pack: [
-      [990, 4, 115, 'guard'],
-      [1270, 3, 121, 'hex'],
-      [1710, 3, 178],
-      [2060, 4, 153, 'guard'],
+      [1060, 4, 90, 'guard'],
+      [1300, 3, 87, 'hex'],
+      [2150, 3, 103, 'guard'],
     ],
   },
   {
+    id: 'ember',
+    why: 'Remove loose fire so players notice the flame on a moth. Rain also grounds the swarm.',
     name: 'Ember Hollow',
     items: [
       ['barrel', 427],
@@ -43,6 +107,8 @@ const stages = [
     ],
   },
   {
+    id: 'mooncap',
+    why: 'The healer behind the ward rewards looking past the front enemy. Leave fire nearby for the stolen seeds.',
     name: 'Mooncap Grove',
     items: [
       ['fire', 393],
@@ -53,10 +119,12 @@ const stages = [
       [995, 5, 92, 'guard'],
       [1280, 4, 66, 'cap'],
       [1730, 4, 128],
-      [2160, 3, 150, 'hex'],
+      [2420, 3, 134, 'hex'],
     ],
   },
   {
+    id: 'glass',
+    why: 'Let the slow snail lead. Its shell buys time to experiment with crystal before the moth arrives.',
     name: 'The Glass Trail',
     items: [
       ['stone', 390],
@@ -65,11 +133,13 @@ const stages = [
     ],
     pack: [
       [935, 6, 70, 'snail'],
-      [1300, 4, 111, 'guard'],
-      [1900, 5, 143, 'moth'],
+      [2070, 4, 96, 'guard'],
+      [2660, 5, 128, 'moth'],
     ],
   },
   {
+    id: 'vale',
+    why: 'Overlap the moth and healer so stolen fire and seeds can finally meet in the same cast sequence.',
     name: 'The Tangled Vale',
     items: [
       ['barrel', 355],
@@ -79,12 +149,13 @@ const stages = [
     pack: [
       [960, 4, 101, 'moth'],
       [1300, 5, 81, 'cap'],
-      [1630, 4, 155],
-      [2050, 5, 125, 'guard'],
-      [2460, 4, 140, 'moth'],
+      [1960, 4, 136],
+      [2150, 5, 112, 'guard'],
     ],
   },
   {
+    id: 'thunder',
+    why: 'Mix familiar resources in rain. The player must decide whether to spend the storm before the guard arrives.',
     name: 'Thunderfen',
     wet: true,
     items: [
@@ -95,12 +166,14 @@ const stages = [
     pack: [
       [950, 6, 82, 'snail'],
       [1260, 4, 94, 'hex'],
-      [1750, 4, 165],
+      [1890, 4, 136],
       [2090, 5, 115, 'cap'],
       [2370, 5, 137, 'guard'],
     ],
   },
   {
+    id: 'hollow',
+    why: 'After the fall, offer a berry before the first digging charge. A friendly mole can undermine the guard.',
     name: 'The Hollow Below',
     realm: 0,
     entrance: 'fall',
@@ -116,6 +189,8 @@ const stages = [
     ],
   },
   {
+    id: 'bells',
+    why: 'Two griffins give the bell a purpose. Waiting for the flock competes with feeding the closer beast.',
     name: 'Bells Above the Clouds',
     realm: 1,
     entrance: 'lift',
@@ -132,6 +207,8 @@ const stages = [
     ],
   },
   {
+    id: 'recital',
+    why: 'Put both instruments in reach. The single pocket makes players choose which musician to answer first.',
     name: 'The Last Recital',
     realm: 2,
     entrance: 'portal',
@@ -145,10 +222,12 @@ const stages = [
       [980, 8, 54, 'ghost'],
       [1290, 6, 87, 'griffin'],
       [1770, 7, 67, 'ghost'],
-      [1950, 5, 80, 'guard'],
+      [2140, 4, 75, 'guard'],
     ],
   },
   {
+    id: 'elder',
+    why: 'Test switching between offense and defense. Restored wards interrupt damage bursts and the bell can stop each eclipse.',
     name: 'The Thorn Throne',
     realm: 3,
     entrance: 'eclipse',
@@ -161,14 +240,75 @@ const stages = [
     pack: [
       [1030, 4, 105, 'moth'],
       [1270, 54, 51, 'elder'],
-      [1760, 6, 90, 'snail'],
-      [2110, 4, 109, 'cap'],
-      [2390, 4, 136, 'hex'],
+      [1760, 6, 77, 'snail'],
+      [2140, 4, 100, 'cap'],
+      [2430, 4, 123, 'hex'],
+    ],
+  },
+  {
+    id: 'ironworks',
+    controls: ['belt'],
+    why: 'Refill hearts for the faster track. A boxer on the moving belt invites a reversal. The hovering drone shows what the belt cannot catch.',
+    name: 'The Assembly Line',
+    world: 2,
+    realm: 4,
+    entrance: 'shutter',
+    items: [
+      ['battery', 380],
+      ['scrap', 572],
+      ['drum', 783],
+    ],
+    pack: [
+      [1080, 6, 93, 'bot'],
+      [1340, 5, 81, 'drone'],
+      [1980, 6, 92, 'bot'],
+    ],
+  },
+  {
+    id: 'choir',
+    controls: ['valve', 'piston'],
+    why: 'Withhold a fresh battery. Steam brings the leading drone down to piston height. A saved cell can short the wet pack.',
+    name: 'The Iron Choir',
+    world: 2,
+    realm: 5,
+    entrance: 'fall',
+    items: [
+      ['drum', 360],
+      ['burner', 580],
+      ['scrap', 815],
+    ],
+    pack: [
+      [1030, 6, 88, 'drone'],
+      [1370, 8, 90, 'bot'],
+      [1880, 5, 104, 'drone'],
+      [2230, 6, 111, 'bot'],
+    ],
+  },
+  {
+    id: 'crown',
+    controls: ['belt', 'valve', 'piston'],
+    why: 'Combine both production lines. Bunch grounded machines under the press to crack the crown and expose its core.',
+    name: 'The Clockwork Crown',
+    world: 2,
+    realm: 6,
+    entrance: 'lift',
+    items: [
+      ['battery', 375],
+      ['scrap', 550],
+      ['drum', 729],
+      ['burner', 894],
+    ],
+    pack: [
+      [1000, 7, 93, 'bot'],
+      [1280, 22, 57, 'king'],
+      [1750, 6, 90, 'drone'],
+      [2240, 6, 113, 'bot'],
     ],
   },
 ]
 const waves = stages.map((s) => s.pack),
   clearings = stages.map((s) => s.items)
+const stageIndex = Object.fromEntries(stages.map((s, i) => [s.id, i]))
 const species = { moth: 'Ember Moth', cap: 'Mooncap', snail: 'Glassback' }
 const parts = { moth: 'wings', cap: 'spores', snail: 'shell' }
 let crystalWard = false,
@@ -177,8 +317,10 @@ let crystalWard = false,
   waveCasts = 0
 const journal = new Map()
 function combo(name, recipe) {
+  progress.combos.add(name)
   if (journal.has(name)) return
   journal.set(name, recipe)
+  breathingRoom(1.8)
   note(659, 0.23, 0.05)
   note(988, 0.28, 0.05, 988, 0.09)
   tell('✦  ' + name + '  ·  Added to spellbook')
@@ -197,6 +339,10 @@ function syncParts() {
   }
 }
 function creatureStep(f, dt) {
+  if (f.role === 'drone') {
+    const altitude = f.wet > 0 ? 0 : -122 + 16 * Math.sin(beatAt(musicTime) * Math.PI)
+    f.y += (altitude - f.y) * (1 - Math.exp(-dt * 8))
+  }
   if (f.role === 'griffin' || f.role === 'ghost') {
     const flying = f.role === 'griffin'
     const flight =
@@ -207,7 +353,7 @@ function creatureStep(f, dt) {
           : -55 + 21 * Math.sin(time * 3)
     f.y += (flight - f.y) * (1 - Math.exp(-dt * 7))
   }
-  if (f.role === 'mole' && f.x < 1100 && !f.rushed) {
+  if ((f.role === 'mole' || f.role === 'bot') && f.x < 1100 && !f.rushed) {
     f.rushed = true
     f.windup = 3.5
   }

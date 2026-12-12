@@ -111,7 +111,7 @@ if (args.includes('--json')) {
   )
   console.log('Screen: wave', wave, 'at', wpm, 'WPM. Wins by loop length:', summary.winsByPeriod)
   console.log(
-    'Validation: three layouts × eleven waves ×',
+    `Validation: three layouts × ${sim.waveCount} waves ×`,
     speeds.join('/'),
     'WPM. Perfect = no hearts lost.'
   )

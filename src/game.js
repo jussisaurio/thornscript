@@ -5,6 +5,9 @@ const canvas = $('scene'),
   panel = $('panel')
 const images = {}
 for (const key of [
+  'oak',
+  'factory',
+  'robots',
   'realms',
   'eclipse',
   'visitors',
@@ -83,8 +86,7 @@ function chime() {
   ;[392, 494, 587, 784].forEach((n, i) => note(n, 0.6, 0.07, n, i * 0.1))
 }
 const typing = new TypingSpeed()
-let bestStreak = 0,
-  queuedSpend = false
+let bestStreak = 0
 let graph, level, life, streak, casts, kills, phase, transition, foes, shots, dust, labels
 let time = 0,
   shake = 0,
@@ -101,15 +103,18 @@ let runNumber = -1,
   chain,
   lastVerb
 function loadWave(cargo = null) {
+  startMeasure()
+  resetHeckles()
   entryCargo = cargo
   departures = []
   stopFill()
   accents = []
-  cueSong(waves[level].some((row) => row[3] === 'elder'))
+  cueSong(stages[level].world || 1)
   waveKills = kills
   waveCasts = casts
   crystalWard = false
   graph = new SpellGraph()
+  installMachinery(stages[level])
   if (cargo) graph.add(cargo.noun, 95, { ...cargo, held: true, lift: 110 })
   activeClue = ''
   for (const [noun, x] of clearings[level]) graph.add(noun, x)
@@ -128,8 +133,17 @@ function loadWave(cargo = null) {
     role,
     boss: role === 'elder',
     act: 1,
-    guard: role === 'guard' || role === 'elder',
-    y: role === 'moth' ? -123 : role === 'ghost' ? -55 : role === 'griffin' ? -96 : 0,
+    guard: role === 'oak' || role === 'guard' || role === 'elder' || role === 'king',
+    y:
+      role === 'drone'
+        ? -115
+        : role === 'moth'
+          ? -123
+          : role === 'ghost'
+            ? -55
+            : role === 'griffin'
+              ? -96
+              : 0,
     pulse: 3,
     root: 0,
     vy: 0,
@@ -143,46 +157,37 @@ function loadWave(cargo = null) {
     dash: false,
   }))
   orb = null
-  orbTimer = level === 1 ? 0.7 : 2.5
+  orbTimer = stages[level].orbDelay ?? 2.5
   ward = null
   chain = 0
   lastVerb = ''
-  if (runNumber > 0) {
-    // Rotate the opening problem while preserving the boss and the first tutorial run.
-    const variant = (runNumber + level) % 3
-    if (level < 2 && variant === 1) {
-      foes[0].role = 'hex'
-      foes[0].guard = false
-      orbTimer = 0.45
-    } else if (level < 2 && variant === 2 && !foes[1].boss) {
-      foes[0].guard = true
-      foes[0].role = 'guard'
-      foes[1].role = null
-      foes[1].guard = false
-    }
+  // Preserve the teaching sequence on retries. Vary later reinforcement timing.
+  if (runNumber > 0 && !stages[level].quiet)
     for (const f of foes.slice(2)) f.x += Math.random() * 240 - 120
-  }
-  // A natural downpour uses the same reserve as a summoned one.
   rain = false
   moisture = 1
   frozenNode = rushNode = field = null
-  setWeather(level < 2 ? (level + runNumber) % 3 === 1 : !!stages[level].wet)
+  setWeather(!!stages[level].wet)
   syncWard()
   syncParts()
   graph.add('enemy', 0)
   furthest = Math.max(furthest, level)
   $('place').textContent = stages[level].name
   $('wave').textContent =
-    'WAVE ' + String(level + 1).padStart(2, '0') + ' / ' + String(waves.length).padStart(2, '0')
+    (stages[level].world === 2 ? 'WORLD II  ·  ' : '') +
+    'WAVE ' +
+    String(level + 1).padStart(2, '0') +
+    ' / ' +
+    String(waves.length).padStart(2, '0')
   shots = []
   refresh()
 }
 let unlimitedHearts = false
 function reset() {
+  progress = newRun()
   unlimitedHearts = false
   typing.reset()
   bestStreak = 0
-  queuedSpend = false
   grooveIndex = 0
   musicTime = track.currentTime = 0
   shown.clear()
@@ -209,8 +214,10 @@ function reset() {
 function begin() {
   if (phase !== 'ready') return
   $('opening').hidden = true
-  const practice =
-    window.location && Number(new URLSearchParams(window.location.search).get('wave'))
+  const destination = window.location && new URLSearchParams(window.location.search).get('wave')
+  const practice = Object.hasOwn(stageIndex, destination)
+    ? stageIndex[destination] + 1
+    : Number(destination)
   if (Number.isInteger(practice) && practice > 1 && practice <= waves.length) {
     level = practice - 1
     phase = 'playing'
@@ -233,16 +240,16 @@ let selected = new Set(),
   discoveries = new Set(),
   queued = false
 function showTyping() {
-  const bonus = streakBonus(streak)
   $('wpm').textContent = typing.live + ' WPM'
   $('streak').textContent = streak + ' CLEAN'
-  $('cash').classList.toggle('ready', !!bonus)
-  $('cash').textContent = bonus
-    ? 'Shift + ↵   +' +
-      bonus +
-      ' DMG' +
-      (streak < 12 ? '  ·  Next at ' + (streak < 8 ? 8 : 12) : '')
-    : 'Clean casts to boost  ·  ' + streak + '/4'
+  $('mana').classList.toggle('ready', progress.mana > 0)
+  $('mana').textContent =
+    'Typo Mana  ' +
+    '◆'.repeat(progress.mana) +
+    '◇'.repeat(manaCap - progress.mana) +
+    (progress.mana === manaCap
+      ? '  ·  Full'
+      : '  ·  ' + (manaEvery - (streak % manaEvery)) + ' clean to refill')
 }
 function refresh() {
   $('weather').textContent = rain ? '☂  Raining' : moisture ? '☁  Storm ready' : '☀  Dry'
@@ -278,26 +285,41 @@ function journalPage() {
     },
     { name: 'Glassback', tip: 'A crystal shell softens hits. The broken pieces hold a charge.' },
   ]
-  const seen = entries.slice(0, Math.max(0, furthest - 1))
-  if (furthest >= 7)
+  const seen = entries.slice(0, Math.max(0, furthest - stageIndex.ember + 1))
+  if (furthest >= stageIndex.gate)
+    seen.unshift({
+      name: 'Old Timber',
+      tip: 'A blue ward covers the bark. Heavy stone and a sharp comeback can both get through.',
+    })
+  if (furthest >= stageIndex.hollow)
     seen.push({
       name: 'Crystal Mole',
       tip: 'Give a hungry digger a berry and it will undermine nearby wards.',
     })
-  if (furthest >= 8)
+  if (furthest >= stageIndex.bells)
     seen.push({
       name: 'Cloud Griffin',
       tip: 'The bell calls the flock home. Feed one instead to earn a ward.',
     })
-  if (furthest >= 9)
+  if (furthest >= stageIndex.recital)
     seen.push({
       name: 'Ghost Violinist',
       tip: 'Pick up a flute and play along. Time the duet to catch a curse.',
     })
-  if (furthest >= 10)
+  if (furthest >= stageIndex.elder)
     seen.push({
       name: 'Thorn Elder',
       tip: 'Three movements, three wards. Ring a bell during the countdown to turn the eclipse against its master.',
+    })
+  if (furthest >= stageIndex.ironworks)
+    seen.push({
+      name: 'Ironworks',
+      tip: 'Reverse the conveyor or jam its gears once per drive. Vent steam to ground drones. Drop the piston on a tight group to strip armor. Boxers rush. Rain grounds drones and stops their casting. Take a battery to drain it for a ward or overload it around wet machinery.',
+    })
+  if (furthest >= stageIndex.crown)
+    seen.push({
+      name: 'Clockwork King',
+      tip: 'A ward covers its core. Short out the machinery or crack the shield to expose it.',
     })
   const guide = seen
     .map((e) => '<article><strong>' + e.name + '</strong><span>' + e.tip + '</span></article>')
@@ -326,6 +348,8 @@ function journalPage() {
     : ''
   return (
     lead +
+    legacyList() +
+    perkList() +
     '<h3>Combo journal · ' +
     journal.size +
     '</h3>' +
@@ -351,7 +375,7 @@ function modal(kind) {
   }[kind]
   panel.querySelector('section').innerHTML = book
     ? journalPage() +
-      '<p>Pair a verb with something you see. Press Enter to cast. Use adjectives to combine effects. Press ? for clues about the current scene.</p><details><summary>Show vocabulary and combat tips</summary><p style="color:#ffda8b">throw · burn · grow · break · blast · scatter · shatter · reflect · absorb · pour · freeze · call · clear · lightning</p><p>Take one object into the next scene. Picking up another swaps them. Drop sets it down. Try eating fruit or feeding it to a creature. Taking and dropping leave your clean streak unchanged.</p><p>Quick throws aim at the nearest foe. Add “at” and a target to aim past it. Try closest, farthest, shield, caster or elder. Heavy stones break wards. Shattering a ward staggers its owner. Freeze enemies in rain to make them brittle. Shards hit nearby foes. Red flashes signal a rush. Shoot incoming objects out of the air, reflect them or catch them. Shoot alone prioritizes incoming danger. Reverse a rush to smash the foe behind it. Gold chevrons mean the pack is ready to bat your next throw back. Switch actions to break their stance or turn the return into a counter. Changing verbs builds power.</p><p>Each clearing holds one storm, including natural rain. Lightning, freezing, clearing the sky or waiting eight seconds spends it. Wet foes conduct it and antlers draw it. Wards ground it. Direct fire consumes its flame. Oil repels rain and lets fire bypass wards. Wind spreads flames. Growing an object slows the pack.</p><p>Use <strong>shoot</strong>, <strong>spark</strong> or <strong>push</strong> on their own when you run out of materials.</p><p>Exact casts build a clean streak across waves. At 4, 8 or 12 clean casts, use Shift+Enter on an attack to spend your streak for +2, +5 or +8 damage against the main target. Setup spells save the streak. Small typos still autocorrect. Corrections and unknown spells break the streak. WPM counts five typed characters per word over the last 15 seconds of play.</p></details><h3>Discovered spells</h3>' +
+      '<p>Pair a verb with something you see. Press Enter to cast. Use adjectives to combine effects. Press ? for clues about the current scene.</p><details><summary>Show vocabulary and combat tips</summary><p style="color:#ffda8b">throw · burn · grow · break · blast · scatter · shatter · reflect · absorb · pour · freeze · call · clear · lightning</p><p>Take one object into the next scene. Picking up another swaps them. Drop sets it down. Try eating fruit or feeding it to a creature. Taking and dropping leave your clean streak unchanged.</p><p>Quick throws aim at the nearest foe. Add “at” and a target to aim past it. Try closest, farthest, shield, caster or elder. Heavy stones and scrap break wards. Shattering a ward staggers its owner. Freeze enemies in rain to make them brittle. Shards hit nearby foes. Red flashes signal a rush. Shoot incoming objects out of the air, reflect them or catch them. Shoot alone prioritizes incoming danger. Push interrupts a rush without damage. Nearby enemies resist another push for five seconds. Wind still spreads burning fuel. Reverse a rush to knock down the charger and crack a ward behind it. Reflected shots hit only the sender. Wards block them. Gold chevrons mean the pack is ready to bat your next throw back. Switch actions to break their stance or turn the return into a counter. Changing verbs builds power.</p><p>Each clearing holds one storm, including natural rain. Lightning, freezing, clearing the sky or waiting eight seconds spends it. Wet foes conduct it and antlers draw it. Wards ground it. Direct fire consumes its flame. Oil repels rain and lets fire bypass wards. Wind spreads flames. Growing an object slows the pack.</p><p>Use <strong>shoot</strong>, <strong>spark</strong> or <strong>push</strong> on their own when you run out of materials.</p><p>Every three clean casts restore one Typo Mana, up to two. A small, unambiguous spelling mistake automatically spends one to cast the corrected spell. Corrections and unknown spells reset your streak. Taking, dropping and plain pushes do not charge mana. WPM counts five typed characters per word over the last 15 seconds of play.</p></details><h3>Discovered spells</h3>' +
       (Array.from(
         discoveries,
         (s) =>
@@ -396,6 +420,7 @@ $('retry').onclick = () => {
   panel.close()
   life = 5
   streak = 0
+  progress.mana = 1
   freeze = transition = 0
   queued = false
   input.value = ''
@@ -426,7 +451,7 @@ $('sound').onclick = () => {
   input.focus()
 }
 $('enter').onclick = (e) => {
-  submitSpell(e.shiftKey)
+  submitSpell()
   input.focus()
 }
 canvas.onclick = () => (phase === 'ready' ? $('play').focus() : input.focus())
@@ -440,6 +465,7 @@ input.oninput = (e) => {
 window.onkeydown = (e) => {
   if (phase === 'won' && !panel.open) return
   if (e.metaKey || e.ctrlKey || e.altKey) return
+  if ($('intermission').open) return intermissionKey(e)
   if (phase === 'ready') {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
@@ -456,7 +482,7 @@ window.onkeydown = (e) => {
     e.preventDefault()
     if (e.repeat) return
     if (panel.open) resume()
-    else if (e.key === 'Enter') submitSpell(e.shiftKey)
+    else if (e.key === 'Enter') submitSpell()
     else modal(e.key === 'Tab' ? 'book' : 'pause')
   } else if (!panel.open) input.focus()
 }
@@ -483,16 +509,17 @@ function float(x, y, text, color = '#ffedaf') {
 }
 // Only human input can invoke these. Keep testing commands out of spell
 // discovery, typo recovery, streak rewards and simulator replays.
-function submitSpell(spend) {
+function submitSpell() {
   if (phase === 'won' || panel.open) return
   const phrase = input.value.trim().toLowerCase().replace(/\s+/g, ' ')
+  if (answerHeckle(phrase)) return
   const wave = phrase.match(/^skip to wave (\d+)$/)
   const boss = phrase === 'skip to next boss'
   const hearts = phrase === 'get unlimited hearts'
-  if (!wave && !boss && !hearts) return cast(spend)
+  if (!wave && !boss && !hearts) return cast()
 
   input.value = ''
-  queued = queuedSpend = false
+  queued = false
   selected.clear()
   if (hearts) {
     unlimitedHearts = !unlimitedHearts
@@ -500,7 +527,9 @@ function submitSpell(spend) {
     tell(unlimitedHearts ? '∞  Unlimited hearts' : 'Mortal again')
   } else {
     const next = boss
-      ? waves.findIndex((pack, i) => i > level && pack.some((row) => row[3] === 'elder'))
+      ? waves.findIndex(
+          (pack, i) => i > level && pack.some((row) => ['elder', 'king'].includes(row[3]))
+        )
       : Number(wave[1]) - 1
     if (next < 0 || next >= waves.length) {
       tell(boss ? 'No more bosses ahead' : 'Choose wave 1–' + waves.length)
@@ -518,20 +547,22 @@ function submitSpell(spend) {
   }
   refresh()
 }
-function cast(spend = false) {
+function cast() {
   if (phase === 'won' || !input.value.trim()) return
   if (phase === 'walking' || phase === 'intro') {
     queued = true
-    queuedSpend = spend
     refresh()
     return
   }
   const exact = graph.resolve(input.value),
     fix = !exact && graph.repair(input.value)
-  if (!exact && !fix) {
+  if (!exact && (!fix || !progress.mana)) {
     const reason = graph.unavailable(input.value)
-    if (reason.startsWith('Unknown spell')) streak = 0
-    tell(reason)
+    if (fix || reason.startsWith('Unknown spell')) {
+      streak = 0
+      lastRemark = 'typo'
+    }
+    tell(fix ? 'Typo Mana empty · Try again' : reason)
     showTyping()
     input.select()
     note(140, 0.18, 0.06, 65)
@@ -561,18 +592,18 @@ function cast(spend = false) {
     input.select()
     return
   }
-  let bonus = spend && exact ? streakBonus(streak) : 0
+  const plainPush = action.verb === 'push' && !graph.select('burning').length
+  const setup = plainPush || ['take', 'drop'].includes(action.verb)
   if (fix) {
+    progress.mana--
     streak = 0
-    tell('Corrected · ' + fix.phrase + ' · Streak reset')
-  } else if (!['take', 'drop'].includes(action.verb)) {
-    streak++
-    bestStreak = Math.max(streak, bestStreak)
-  }
+    tell('Typo Mana · Corrected to ' + fix.phrase)
+  } else if (!setup) cleanCast()
   for (const key of learnedClues(exact || fix, orb, rushNode, foes, graph.select('burning').length))
     learned.add(key)
   discoveries.add((exact || fix).phrase)
   const { verb, target: o, mods, source } = exact || fix
+  if (verb === 'throw' && o?.noun === 'stone' && ++rocksThrown === 2) lastRemark = 'stone'
   const lead = input.value.trim().toLowerCase().split(/\s+/)[0]
   const flight =
     verb === 'throw'
@@ -583,11 +614,11 @@ function cast(spend = false) {
           yeet: [0.28, 400, 185],
         }[lead]
       : null
-  if (!['take', 'drop'].includes(verb)) {
+  if (!setup) {
     chain = lastVerb && verb !== lastVerb ? Math.min(chain + 1, 3) : 0
     lastVerb = verb
   }
-  if (!['throw', 'take', 'drop'].includes(verb)) {
+  if (!setup && verb !== 'throw') {
     for (const f of foes) f.brace = false
   }
   input.value = ''
@@ -606,11 +637,6 @@ function cast(spend = false) {
     burst(o.x, -40, 38, '#ffe19a')
   }
   const launch = (damage, color, area = false, sprite = null, big = false, element = null) => {
-    if (bonus) {
-      streak = 0
-      tell('Clean streak spent  ✦  +' + bonus + ' damage')
-      note(784, 0.18, 0.06, 1175)
-    }
     const material = o && props.has(o.noun)
     const size = material ? propSize(o) : 0
     shots.push({
@@ -622,8 +648,7 @@ function cast(spend = false) {
       startTime: musicTime,
       duration: landing(flight?.[0] ?? 0.425),
       heart: aim === 'heart',
-      damage: damage + (verb === 'spark' ? 0 : chain),
-      bonus,
+      damage: damage + (['spark', 'reflect'].includes(verb) ? 0 : chain),
       color,
       area,
       sprite,
@@ -633,9 +658,8 @@ function cast(spend = false) {
       element,
       flight,
     })
-    bonus = 0
   }
-  if (useRelic(verb, o, friend)) {
+  if (useMachine(verb, o) || useRelic(verb, o, friend)) {
     refresh()
     return
   }
@@ -675,8 +699,8 @@ function cast(spend = false) {
         break
       }
       if (o.noun === 'orb') {
-        combo('Cold catch', 'Freeze orb → recover a giant stone')
-        graph.add('stone', orb.x, { big: true })
+        combo('Cold catch', 'Freeze an orb to recover a heavy projectile')
+        graph.add(progress.plant ? 'scrap' : 'stone', orb.x, { big: true })
         clearOrb()
         float(710, -190, 'Crystallized', cyan)
         break
@@ -714,7 +738,8 @@ function cast(spend = false) {
         combo('Turnabout', 'Reflect rush')
         break
       }
-      launch(7, '#ffb340', true, o.payload || null, true)
+      launch(3, '#ffb340', false, o.payload || null, true)
+      if (foes.includes(o.caster)) shots.at(-1).locked = o.caster
       if (o.payload) shots.at(-1).size = o.size
       clearOrb()
       break
@@ -782,14 +807,19 @@ function cast(spend = false) {
         break
       }
       launch(2, '#ffcc7b', true)
-      transform(o.noun === 'barrel' ? 'wood' : 'stone', { shard: true, burning: o.burning })
-      graph.add(o.noun === 'barrel' ? 'wood' : 'stone', o.x + 65, {
+      const fragments = ['scrap', 'drum'].includes(o.noun)
+        ? 'scrap'
+        : o.noun === 'barrel'
+          ? 'wood'
+          : 'stone'
+      transform(fragments, { shard: true, burning: o.burning })
+      graph.add(fragments, o.x + 65, {
         shard: true,
         burning: o.burning,
       })
       break
     case 'throw': {
-      const hot = o.burning || source || o.noun === 'fire',
+      const hot = o.burning || source || ['fire', 'burner'].includes(o.noun),
         big = o.big || mods.includes('big')
       launch(
         (big ? 4 : 2) + (hot ? 1 : 0),
@@ -799,7 +829,7 @@ function cast(spend = false) {
         big,
         hot ? 'fire' : null
       )
-      if (o.noun === 'fire') transform('ash')
+      if (['fire', 'burner'].includes(o.noun)) transform('ash')
       else graph.remove(o)
       break
     }
@@ -846,19 +876,20 @@ function cast(spend = false) {
       break
     case 'push':
       for (const f of foes) {
-        if (f.windup || f.dash) {
-          launch(4, '#9bffef', true)
-          float(f.x, -185, 'Counter!')
-          break
-        }
+        if (f.x > 1450 || f.reversed) continue
+        const charging = f.windup > 0 || f.dash
+        if (!charging && f.x > 760) continue
+        f.dash = false
+        f.windup = 0
+        delete f.hitAt
+        const resisting = f.windResist > 0
+        if (!resisting) f.windResist = 5
+        shove(f, resisting ? 12 : f.boss ? 65 : 180)
+        if (charging || resisting)
+          float(f.x, f.y - 185, charging ? 'Interrupted' : 'Holding ground', cyan)
+        burst(f.x, f.y - 38, 30, '#aefffb')
       }
-      for (const f of foes)
-        if (f.x < 1450) {
-          f.dash = false
-          f.windup = 0
-          shove(f, Math.min(1450 - f.x, f.boss ? 115 : 290))
-          burst(f.x, -38, 30, '#aefffb')
-        }
+      syncRush()
       if (graph.select('burning').length) {
         combo('Wildfire', 'Ignite fuel → push')
         const fuel = graph.select('burning')[0]
@@ -935,7 +966,7 @@ function tick(dt) {
       note(154, 0.2, 0.11, 49)
       if (queued) {
         queued = false
-        cast(queuedSpend)
+        cast()
       }
       refresh()
     }
@@ -946,7 +977,8 @@ function tick(dt) {
       transition = 0
       level++
       phase = 'playing'
-      if (level % 2 === 0) life = Math.min(5, life + 1)
+      if (stages[level].world !== stages[level - 1].world) life = 5
+      else if (level % 2 === 0) life = Math.min(5, life + 1)
       loadWave(carryData(graph.select('held')[0]))
       if (stages[level].entrance) {
         burst(178, -5, 50, gold, 285)
@@ -956,12 +988,15 @@ function tick(dt) {
       tell(stages[level].name)
       if (queued) {
         queued = false
-        cast(queuedSpend)
+        cast()
       }
     }
     return
   }
   if (phase !== 'playing') return
+  progress.safe = Math.max(0, progress.safe - dt)
+  progress.breath = Math.max(0, progress.breath - dt)
+  if (progress.plant) stepMachinery(progress.plant, dt)
   if (foes.length) advanceThreats(dt)
   if (!life) return
   syncFrozen()
@@ -985,7 +1020,11 @@ function tick(dt) {
     if (s.t < 1 || !foes.length) continue
     const front = shotTarget(s)
     const hitY = front.y - (front.boss ? 105 : 64)
-    if (s.verb === 'throw' && front.brace && !(front.guard && s.sprite === 'stone')) {
+    if (
+      s.verb === 'throw' &&
+      front.brace &&
+      !(front.guard && ['stone', 'scrap'].includes(s.sprite))
+    ) {
       front.cast = 0.34
       tell(orb ? 'Guarded' : 'Counter window')
       if (!orb) {
@@ -993,6 +1032,7 @@ function tick(dt) {
           y: hitY,
           origin: front.x,
           startY: hitY,
+          caster: front,
           payload: s.sprite,
           size: s.size,
           duration: landing(2.85),
@@ -1008,7 +1048,7 @@ function tick(dt) {
       shake = 5
       continue
     }
-    if (s.verb === 'throw' && s.element === 'fire' && s.sprite !== 'fire') {
+    if (s.verb === 'throw' && s.element === 'fire' && !['fire', 'burner'].includes(s.sprite)) {
       graph.add('ash', front.x)
       refresh()
     }
@@ -1016,14 +1056,14 @@ function tick(dt) {
     let connected = false
     for (const f of foes) {
       if (f !== front && (!s.area || f.x > 1450)) continue
-      if (f === front && f.guard && s.verb === 'throw' && s.sprite === 'stone') {
+      if (f === front && f.guard && s.verb === 'throw' && ['stone', 'scrap'].includes(s.sprite)) {
         f.guard = false
         f.slow = 2
         shove(f, f.boss ? 60 : (s.flight?.[2] ?? 100))
         burst(f.x, -90, 70, cyan)
         float(f.x, -170, 'Ward broken', cyan)
         if (!s.big) continue
-        combo('Siegebreaker', 'Throw big stone at shield')
+        combo('Siegebreaker', 'Throw a heavy object at a shield')
       }
       let damage = s.damage
       if (s.verb === 'shatter' && f !== front) {
@@ -1067,12 +1107,18 @@ function tick(dt) {
         f.frozen = false
         burst(f.x, -85, 64, cyan)
       }
-      if (f.guard && ['throw', 'spark', 'break'].includes(s.verb)) {
+      if (f.guard && ['throw', 'spark', 'break', 'reflect'].includes(s.verb)) {
         float(f.x, -168, 'Deflected', '#9affff')
         burst(f.x - 80, -80, 20, cyan)
         continue
       }
-      if (f === front) damage += s.bonus
+      if (f === front) {
+        if (progress.perks.has('variety') && !progress.verbs.has(s.verb) && s.verb !== 'reflect') {
+          progress.verbs.add(s.verb)
+          damage++
+          float(f.x, f.y - 205, '✦ +1', gold)
+        }
+      }
       if (species[f.role]) {
         damage = creatureDamage(f, s, damage)
         if (!damage) continue
@@ -1081,11 +1127,11 @@ function tick(dt) {
         f.guard = false
         burst(f.x, -120, 70, cyan)
       }
-      if (f.boss) {
+      if (f.boss || f.role === 'king') {
         if (s.heart && f === front && !f.guard) {
           damage += 8
           f.slow = 3
-          combo('Heartbreaker', 'Strip the Elder’s ward → aim at the heart')
+          combo('Heartbreaker', 'Strip the ward → aim at the heart')
           s.color = '#ff496a'
           float(f.x, -183, 'Heart pierced!', '#ffb9ab')
         }
@@ -1138,6 +1184,8 @@ function tick(dt) {
       selected.clear()
       refresh()
       tell('Wave clear  ·  ' + stages[level + 1].name + ' ahead')
+      if (grantPerk(level + 1)) note(659, 0.23, 0.06)
+      if (level === stageIndex.elder) showIntermission()
     }
   }
 }
@@ -1151,6 +1199,7 @@ function glow(x, y, r, color) {
   ctx.fillRect(x - r, y - r, 2 * r, 2 * r)
 }
 function sprite(key, x, y, w, rotation = 0) {
+  if (['scrap', 'drum', 'burner'].includes(key)) return factoryProp(key, x, y, w, rotation)
   const img = images[key]
   if (!img.naturalWidth) return
   const h = (w * img.height) / img.width
@@ -1190,6 +1239,10 @@ function badge(x, y, text, lit) {
 function propSize(o) {
   return (
     {
+      scrap: 98,
+      drum: 94,
+      burner: 106,
+      battery: 68,
       berry: 64,
       bell: 64,
       flute: 76,
@@ -1213,7 +1266,7 @@ function item(o, dx) {
     ctx.restore()
     return
   }
-  if (['berry', 'bell', 'flute'].includes(o.noun)) {
+  if (['battery', 'berry', 'bell', 'flute'].includes(o.noun)) {
     drawRelic(o.noun, o.x + dx, -(o.lift || 0))
     return
   }
@@ -1223,7 +1276,7 @@ function item(o, dx) {
     w = propSize(o)
   shadow(x, w)
   if (lit) glow(x, y - w / 2, w, cyan)
-  if (o.burning || o.noun === 'fire') {
+  if (o.burning || ['fire', 'burner'].includes(o.noun)) {
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
     glow(x, y - w * 0.78, w * (0.8 + 0.08 * Math.sin(time * 10)), '#ff7600')
@@ -1272,12 +1325,15 @@ function item(o, dx) {
     ctx.restore()
   } else sprite(o.noun, x, y, w, o.angle || 0)
   if (o.burning) flames(x, y - w * 0.84, w * 1.25)
-  if (o.burning || o.noun === 'fire') flames(x, y - w * 0.62, w * 0.9)
+  if (o.burning || ['fire', 'burner'].includes(o.noun)) flames(x, y - w * 0.62, w * 0.9)
 }
 function draw() {
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
   const ground = H * 0.724
-  if (crossing()) return drawCrossing(crossing(), ground)
+  if (crossing()) {
+    drawCrossing(crossing(), ground)
+    return drawReward()
+  }
   ctx.save()
   ctx.translate(shake * (Math.random() - 0.5), shake * (Math.random() - 0.5))
   ctx.translate(720, ground)
@@ -1307,17 +1363,34 @@ function draw() {
     for (const [x, , , role] of waves[level + 1]) {
       const boss = role === 'elder'
       shadow(spacing + x, boss ? 227 : 132)
-      if (species[role]) drawSpecies({ role }, spacing + x, role === 'moth' ? -123 : 0, 132)
+      if (role === 'oak') drawOak(spacing + x, 0, 211, 0)
+      else if (species[role]) drawSpecies({ role }, spacing + x, role === 'moth' ? -123 : 0, 132)
       else pose(boss ? 'elder' : 'imp', 8, spacing + x, 0, boss ? 227 : 132)
     }
   }
   drawMage()
+  if (progress.safe > 0) {
+    ctx.save()
+    ctx.globalAlpha = Math.min(0.74, progress.safe) * (0.8 + 0.2 * Math.cos(time * 12))
+    sigil(178, -82, 100, -time)
+    ctx.restore()
+  }
   if (crystalWard && phase !== 'walking') sigil(178, -82, 102, time * 0.3)
   drawRemains()
   const preview = input.value ? graph.resolve(input.value) : null
   const marked = preview?.aim ? selectFoe(foes, preview.aim) : preview?.target?.owner
   for (const f of foes) {
-    const w = f.boss ? 298 : visitors[f.role] ? 166 : f.role === 'snail' ? 166 : 132,
+    const w =
+        machineSize[f.role] ||
+        (f.role === 'oak'
+          ? 211
+          : f.boss
+            ? 298
+            : visitors[f.role]
+              ? 166
+              : f.role === 'snail'
+                ? 166
+                : 132),
       x = f.x
     if (f === marked) sigil(x, f.y - w * 0.46, w * 0.63, time * 0.52)
     drawFoe(f, w)
@@ -1334,9 +1407,13 @@ function draw() {
       ctx.fillRect(x - width / 2, y, (width * f.hp) / f.max, 6)
     }
     paintThreat(f, w)
+    if (f.clamped > 0 && progress.plant?.jam > 0) {
+      alloy(x - 49, -25, 98, 20)
+      for (const side of [-1, 1]) hub(x + side * 35, -16, 8, '#ff453d')
+    }
     if (f.root > 0) drawRoots(x, w)
     if (f.frozen && f.slow > 0) paintIce(w, x)
-    if (f.boss) {
+    if (f.boss || f.role === 'king') {
       if (!f.guard) drawHeart(x, -135)
     }
     ctx.restore()
@@ -1355,7 +1432,8 @@ function draw() {
         const w = s.size * (s.big && s.size < 119 ? 1 + t * 0.45 : 1)
         shadow(x, w * 0.84)
         if (s.sprite === 'wood') item({ noun: 'wood', x, lift: -y - 13 }, 0)
-        else if (s.sprite !== 'fire') sprite(s.sprite, x, y + w * 0.5, w, s.angle + t * 6)
+        else if (!['fire', 'burner'].includes(s.sprite))
+          sprite(s.sprite, x, y + w * 0.5, w, s.angle + t * 6)
         if (s.element === 'fire') flames(x, y + w * 0.1, w)
       }
     }
@@ -1387,7 +1465,9 @@ function draw() {
     ctx.fillStyle = gold
     ctx.fillText('✦  +' + chain + ' chain', 165, -192)
   }
+  drawHeckle(ground)
   ctx.restore()
+  drawReward()
   if (hurt > 0) {
     ctx.fillStyle = 'rgba(255,22,55,' + hurt * 0.62 + ')'
     ctx.fillRect(0, 0, 1440, H)
@@ -1395,12 +1475,15 @@ function draw() {
 }
 let previous = performance.now()
 function frame(now) {
-  if (!panel.open) {
+  if ($('intermission').open) {
+    advanceMusic((now - previous) / 1000)
+  } else if (!panel.open) {
     const elapsed = (now - previous) / 1000
     const speed = typing.live
     typing.advance(elapsed)
     if (speed !== typing.live) $('wpm').textContent = typing.live + ' WPM'
     tick(Math.min(0.05, elapsed))
+    updateHeckles()
     updateClue()
     draw()
   }

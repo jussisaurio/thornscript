@@ -12,6 +12,8 @@ function syncFrozen() {
   refresh()
 }
 function syncWard() {
+  if (ward && !ward.owner.guard && progress.perks.has('pitch'))
+    ward.owner.slow = Math.max(4, ward.owner.slow)
   const target = foes.find((f) => f.guard && f.x <= 1450)
   if (ward?.owner === target) return
   if (ward) graph.remove(ward)
@@ -33,6 +35,7 @@ function clearOrb() {
   refresh()
 }
 function hurtPlayer() {
+  if (progress.safe > 0) return
   if (crystalWard) {
     crystalWard = false
     impact(178, -85, cyan, false)
@@ -41,7 +44,14 @@ function hurtPlayer() {
     return
   }
   heroKick = 54
-  if (!unlimitedHearts) life--
+  const world = stages[level].world || 1
+  if (!unlimitedHearts) {
+    progress.safe = progress.legacy.has('sustain') ? 3.5 : 2.5
+    if (life === 1 && progress.perks.has('encore') && !progress.rescued.has(world)) {
+      progress.rescued.add(world)
+      float(178, -214, 'Encore!', gold)
+    } else life--
+  }
   hurt = 0.45
   shake = 12
   chain = 0
@@ -99,10 +109,10 @@ function advanceThreats(dt) {
     }
   }
   weatherClock += dt
-  if (rain && weatherClock > 8) setWeather(false)
+  if (rain && weatherClock > (progress.perks.has('weather') ? 12 : 8)) setWeather(false)
   beat -= dt
   if (beat <= 0) {
-    beat = 0.52 - level * 0.023
+    beat = 60 / song.bpm
     if (track.paused) {
       note(95, 0.16, 0.048, 36)
       note(54, 0.24, 0.032, 38, 0.16)
@@ -112,7 +122,10 @@ function advanceThreats(dt) {
   if (ward) ward.x = ward.owner.x
   const caster = foes.find(
     (f) =>
-      !f.flurry && !f.frozen && (f.boss || f.role === 'ghost' || f.role === 'hex') && f.x < 1430
+      !f.flurry &&
+      !f.frozen &&
+      (f.boss || (f.role === 'drone' && f.wet <= 0) || f.role === 'ghost' || f.role === 'hex') &&
+      f.x < 1430
   )
   if (orb) {
     orb.t = travelProgress(orb)
@@ -127,21 +140,23 @@ function advanceThreats(dt) {
       hurtPlayer()
       if (!life) return
     }
-  } else if (caster && (orbTimer -= dt) <= 0) {
+  } else if (caster && (orbTimer -= progress.breath > 0 ? dt * 0.35 : dt) <= 0) {
     caster.cast = 0.36
     const start = Math.max(260, caster.x - 48)
     orb = graph.add('orb', start, {
+      caster,
       y: -215,
       origin: start,
       t: 0,
       startTime: musicTime,
-      duration: landing(caster.enraged ? 2.7 : 3.7),
+      duration: landing(stages[level].flight ?? (caster.enraged ? 2.7 : 3.7)),
     })
     note(850, 0.65, 0.1, 148)
     refresh()
   }
   for (const f of foes) {
     if (f.flurry) continue
+    if (f.windResist > 0) f.windResist -= dt
     f.cast -= dt
     moveFoe(f, dt)
     f.flash -= dt
@@ -150,6 +165,10 @@ function advanceThreats(dt) {
     if (f.slow <= 0) f.frozen = false
     if (rain && !f.oil && f.x < 1500) f.wet = 3
     if (f.hp <= 0) continue
+    if (f.clamped > 0) {
+      f.clamped -= dt
+      continue
+    }
     if (!f.frozen && f.root <= 0) creatureStep(f, dt)
     if (f.root > 0) {
       f.root -= dt
@@ -159,7 +178,7 @@ function advanceThreats(dt) {
       if (!f.collision) f.x += dt * 1140
       const victim = foes.includes(f.collision)
         ? f.collision
-        : foes.find((v) => v !== f && v.x >= f.x - 35 && v.x < f.x + 110)
+        : foes.find((v) => v !== f && v.x <= 1450 && v.x >= f.x - 35 && v.x < f.x + 110)
       if (victim && !contact(f)) {
         f.collision = victim
         continue
@@ -168,22 +187,28 @@ function advanceThreats(dt) {
         f.collision = null
         delete f.hitAt
       }
-      if (victim || f.x > 1500) {
-        f.hp = 0
-        fall(f)
-        kills++
+      if (victim || f.x >= 1320) {
+        f.reversed = false
+        f.collision = null
+        f.rushed = true
+        if (victim) strike(f, 2, gold, 12, true)
+        else f.slow = 1
         if (victim) {
           victim.guard = false
           victim.slow = 2
-          strike(victim, 7, gold, 85, true)
+          strike(victim, 2, gold, 85, true)
           float(victim.x, -200, 'Collision!')
         }
       }
       continue
     }
+    if (f.stumble > 0) {
+      f.stumble -= dt
+      continue
+    }
     f.plant = Math.max(0, (f.plant || 0) - dt)
     if (f.frozen || f.recoil > 20 || f.cast > 0 || (f.brace && f.plant > 0)) continue
-    const step = dt * (f.slow > 0 ? 0.23 : 1)
+    const step = dt * (f.slow > 0 ? 0.23 : progress.breath > 0 ? 0.35 : 1)
     if (f.windup > 0) {
       f.windup -= step
       if (f.windup <= 0) f.dash = true
@@ -193,8 +218,10 @@ function advanceThreats(dt) {
       !f.boss &&
       !species[f.role] &&
       !visitors[f.role] &&
+      !machineSize[f.role] &&
       f.role !== 'hex' &&
-      f.x < (level === 0 ? 810 : 1030) &&
+      !stages[level].quiet &&
+      f.x < (stages[level].rushAt ?? 1030) &&
       f.x > 570 &&
       !f.rushed
     ) {
@@ -230,7 +257,12 @@ function advanceThreats(dt) {
 function paintForest(ground) {
   if (stages[level].realm != null) return drawRealm(stages[level].realm, ground)
   // The distant vista pans within a single painting. Crossfade at the grove.
-  const blend = level >= 3 ? 1 : level === 2 && phase === 'walking' ? transition : 0
+  const blend =
+    level >= stageIndex.mooncap
+      ? 1
+      : level === stageIndex.mooncap - 1 && phase === 'walking'
+        ? transition
+        : 0
   function layer(img, seam) {
     if (!img.naturalWidth) return
     const pan = 126 + 108 * Math.sin(distance / 1130 - 0.9)
@@ -316,7 +348,7 @@ function paintOrb() {
   if (orb.payload) {
     glow(x, y, 105, '#ff4244')
     if (orb.payload === 'wood') item({ noun: 'wood', x, lift: -y - 13 }, 0)
-    else if (orb.payload === 'fire') flames(x, y, 120)
+    else if (['fire', 'burner'].includes(orb.payload)) flames(x, y, 120)
     else sprite(orb.payload, x, y + orb.size / 2, orb.size, -orb.age * 6)
     return
   }

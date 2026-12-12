@@ -1,6 +1,10 @@
 // Each clearing owns local world coordinates. Only the renderer applies camera travel.
 const spacing = 1450
 const props = new Set([
+  'scrap',
+  'drum',
+  'burner',
+  'battery',
   'berry',
   'bell',
   'flute',
@@ -140,7 +144,8 @@ function moveCamera(dt) {
   dead = dead.filter((d) => d.age < 0.61)
   for (const o of graph.nodes.values()) {
     if (!props.has(o.noun) || o.held) continue
-    const lifting = phase !== 'walking' && selected.has(o) && o.noun !== 'fire'
+    const lifting =
+      phase !== 'walking' && selected.has(o) && o.noun !== 'fire' && o.noun !== 'burner'
     const target = lifting ? 33 + 5 * Math.sin(time * 6) : 0
     if (o.falling && !lifting) {
       o.fallSpeed = (o.fallSpeed || 0) + dt * 2300
@@ -236,7 +241,7 @@ function moveFoe(f, dt) {
     f.x += shift
     f.recoil -= shift
   }
-  if (['moth', 'ghost', 'griffin'].includes(f.role)) return
+  if (['drone', 'moth', 'ghost', 'griffin'].includes(f.role)) return
   if (f.vy || f.y < 0) {
     f.vy += 2150 * dt
     f.y += f.vy * dt
@@ -260,20 +265,40 @@ function moveFoe(f, dt) {
     if (!props.has(o.noun) || o.noun === 'ash' || f.y < 0 || o.lift > 12) continue
     const lead = f.x - o.x
     if (lead <= 0 || lead > speed * 0.35 + 25) continue
+    if (level === 0 && !f.tripped && o.noun === 'barrel') {
+      f.tripped = true
+      f.stumble = 1.35
+      f.vy = -360
+      f.y = -1
+      burst(f.x, -12, 18, gold, 160)
+      break
+    }
     if (!f.boss && !f.dash) {
       f.vy = -760
       f.y = -1
       break
     }
     if (lead > 100) continue
-    if ((o.noun === 'barrel' || o.noun === 'wood') && o.x > 300 && !(o.vx < 0)) {
+    if (
+      (o.noun === 'barrel' || o.noun === 'drum' || o.noun === 'wood') &&
+      o.x > 300 &&
+      !(o.vx < 0)
+    ) {
       o.vx = -585
       burst(o.x, -20, 16, '#cf9042', 130)
-    } else if (o.noun === 'stone') {
+    } else if (o.noun === 'stone' || o.noun === 'scrap') {
       f.vy = -685
       f.y = -1
     }
   }
+}
+function drawOak(x, y, w, step) {
+  if (!images.oak.naturalWidth) return
+  const frame = [0, 1, 3, 2][Math.floor(step * 0.65) % 4]
+  const top = frame < 2 ? 0 : 614
+  const height = frame < 2 ? 565 : 609
+  const h = (w * height) / 627
+  ctx.drawImage(images.oak, (frame % 2) * 627, top, 627, height, x - w / 2, y - h, w, h)
 }
 function drawFoe(f, w) {
   const x = f.x,
@@ -290,6 +315,13 @@ function drawFoe(f, w) {
   else if (y < -10 && !f.boss) frame = f.vy < 0 ? 2 : 4
   shadow(x, w + Math.max(-45, y * 0.3))
   ctx.save()
+  if (progress.plant?.press) underPress(f, w, progress.plant.press)
+  if (f.stumble > 0) {
+    const t = 1 - f.stumble / 1.35
+    ctx.translate(x, y)
+    ctx.rotate(-1.32 * Math.sin(Math.PI * t))
+    ctx.translate(-x, -y)
+  }
   if (f.flurry) {
     const cy = y - w * 0.47
     ctx.translate(x, cy)
@@ -303,7 +335,9 @@ function drawFoe(f, w) {
   if (f.role === 'hex') ctx.filter = 'hue-rotate(70deg)'
   if (f.flash > 0.13) ctx.filter = 'brightness(210%)'
   else if (f.slow > 0) ctx.filter = 'grayscale(70%)'
-  if (visitors[f.role]) drawVisitor(f.role, x, y, w, f.stride)
+  if (f.role === 'oak') drawOak(x, y, w, f.stride)
+  else if (machineSize[f.role]) drawMachine(f.role, x, y, w, f.stride)
+  else if (visitors[f.role]) drawVisitor(f.role, x, y, w, f.stride)
   else if (species[f.role]) drawSpecies(f, x, y, w)
   else pose(key, frame, x, y, w)
   ctx.restore()
@@ -328,7 +362,9 @@ function drawRemains() {
   for (const d of dead) {
     ctx.save()
     ctx.globalAlpha = Math.min(1, (0.61 - d.age) * 3.2)
-    if (visitors[d.role]) drawVisitor(d.role, d.x, d.y, 166, d.age * 11)
+    if (d.role === 'oak') drawOak(d.x, d.y, 211, d.age * 11)
+    else if (machineSize[d.role]) drawMachine(d.role, d.x, d.y, machineSize[d.role], d.age * 11)
+    else if (visitors[d.role]) drawVisitor(d.role, d.x, d.y, 166, d.age * 11)
     else if (species[d.role]) drawSpecies({ ...d, flash: 1 }, d.x, d.y, 135)
     else pose(d.boss ? 'elder' : 'imp', 11, d.x, d.y, d.boss ? 298 : 132, d.age * 2.7)
     ctx.restore()
@@ -448,7 +484,7 @@ function drawChorus() {
       const sway = Math.sin(Math.PI * t),
         hop = Math.max(0, Math.sin(2 * Math.PI * t - 0.55))
       const size = [0.71, 1, 0.6][j] * (0.95 + 0.12 * Math.sin(n * 17))
-      const hue = level >= 3 ? '#ac80ec' : '#ef9e48'
+      const hue = level >= stageIndex.mooncap ? '#ac80ec' : '#ef9e48'
       ctx.save()
       ctx.translate(x + j * 37, -3 - Math.abs(j - 1) * 3)
       ctx.scale(size, size)

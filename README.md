@@ -19,20 +19,33 @@ Try `throw rock`. If a shield is in the way, try `throw rock at shield`. The wor
 | Key           | Action                                       |
 | ------------- | -------------------------------------------- |
 | Enter         | Start or cast a spell                        |
-| Shift + Enter | Spend a clean streak on an attack            |
 | ?             | Pause and get a clue about the current scene |
 | Tab           | Open the spellbook and combo journal         |
 | Esc           | Pause or resume                              |
 
-Four, eight, and twelve clean casts earn +2, +5, and +8 damage respectively. An autocorrected typo breaks the streak. WPM tracks your speed over the last 15 seconds of play.
+Start with one Typo Mana. Every three clean casts earn another, up to two. Small, unambiguous typos automatically spend one charge and reset your streak. WPM tracks your speed over the last 15 seconds of play.
+
+## Why is this level like this?
+
+The first four clearings give you space to try one idea at a time. Watch an imp trip, meet [Old Timber at the Blue Gate](http://127.0.0.1:4182/?wave=gate), get a crowd together, then face a lone caster. The fifth clearing starts mixing threats. Each encounter has a designer's note in the [campaign](src/campaign.js) under `why`. Keep that explanation off the HUD.
+
+After losing a heart you have 2.5 seconds to recover. Discovering a combo or typing a heckle back briefly slows enemies while the music keeps playing. After waves 3, 6, 9, 12 and 15, a random new perk appears as you run to the next encounter. Check the spellbook to review your perks. These perks last until the run ends.
+
+Defeat the Elder to see your forest recap. Pick one permanent perk with a click or a number key and press Enter to continue. Each victory unlocks one of the remaining perks. They are saved in this browser on the same site, including on practice runs.
 
 ## Beyond the forest
 
-Start at [The Hollow Below](http://127.0.0.1:4182/?wave=8) or practice [The Thorn Throne](http://127.0.0.1:4182/?wave=11). Press Play to start immediately in the selected scene with five hearts.
+Start at [The Hollow Below](http://127.0.0.1:4182/?wave=hollow) or practice [The Thorn Throne](http://127.0.0.1:4182/?wave=elder). Press Play to start immediately in the selected scene with five hearts.
 
 Take one object with you. Picking up another swaps them, and `drop` puts it down. Try feeding a hungry creature or playing along with a musician. The spellbook adds creature notes as you explore.
 
 The Thorn Elder restores its ward twice. Watch the countdown and listen for a chance to interrupt the eclipse.
+
+## The Ironworks
+
+After the Elder falls, the factory gates open and your hearts refill. [Practice World II](http://127.0.0.1:4182/?wave=ironworks) to start on the assembly line. Scrap gears, oil drums and gas burners replace the forest props. Try `throw scrap at shield` or `ignite drum`. You can still use familiar names like `rock` and `barrel`. Rain grounds drones. Drain a battery for a ward or overload it around wet machinery. Hits land on eighths with straight sixteenth-note rolls.
+
+Each control works once per encounter. On the assembly line, `reverse belt` sweeps grounded machines into a cluster at the rear stop. Alternatively, `jam gears` locks them in place. In [the foundry](http://127.0.0.1:4182/?wave=choir), `vent steam` brings drones down and `slam piston` crushes the nearest grounded group. [The Clockwork Crown](http://127.0.0.1:4182/?wave=crown) puts both lines together. Catch the king under the press to crack its ward.
 
 ## Development
 
@@ -40,10 +53,10 @@ Use Node.js 22 for the tests and simulator. No package install is needed.
 
 ```sh
 node --test
-node scripts/balance.js --wave=3 --replay="rain,volt" --guard
+node scripts/balance.js --wave=7 --replay="rain,volt" --guard
 ```
 
-The [balance simulator](docs/BALANCE.md) also searches for short, repeatable strategies across all eleven waves. It runs the browser's combat code with a simulated typing clock.
+The [balance simulator](docs/BALANCE.md) also searches for short, repeatable strategies across all eighteen waves. It runs the browser's combat code with a simulated typing clock.
 
 | Files                                                                       | What to change                                        |
 | --------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -57,6 +70,6 @@ On macOS, `node scripts/vocabulary.js` can suggest related words using Swift and
 
 ## Art and music
 
-The illustrations and sprite sheets were created for Thornscript with AI assistance. The soundtrack features **Spyboys From Hell** in the forest and **Asteroid** (135 BPM) for the Thorn Elder. Both tracks are remixes of original demos by jussisaurio, produced with Suno. The beat maps follow the recordings and the game can also run muted.
+The illustrations and sprite sheets were created for Thornscript with AI assistance. The soundtrack features **Spyboys From Hell** throughout the forest and the Thorn Elder fight, followed by **Midnight Ember Falls v2 (Remastered)** (about 126–129 BPM) in the Ironworks. Music by jussisaurio. Spyboys From Hell was remixed from an original demo using Suno. The beat maps follow the recordings and the game can also run muted.
 
 No reuse license is granted here for the code, artwork, or recordings.
