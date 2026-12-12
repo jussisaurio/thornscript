@@ -1,0 +1,23 @@
+# Local artwork, captures and balance reports
+.local/
+*.mov
+*.mp4
+*.mkv
+*.webm
+strategy-results*.json
+
+# Editor and OS files
+.DS_Store
+._*
+.idea/
+.vscode/
+*.swp
+
+# Local tooling and secrets
+node_modules/
+coverage/
+*.log
+.env
+.env.*
+*.pem
+*.key

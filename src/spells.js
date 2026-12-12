@@ -1,0 +1,351 @@
+// Stable entity IDs connect scene objects to a reverse property index.
+// Rules join one or more property sets, so new materials need no phrase table.
+const vocabulary = typeof module === 'undefined' ? { lexicon, reviewed } : require('./vocabulary')
+const canonical = new Map()
+for (const [word, synonyms] of Object.entries(vocabulary.lexicon))
+  for (const key of [word, ...synonyms.split(' ')]) canonical.set(key, word)
+for (const [word, synonyms] of Object.entries(vocabulary.reviewed))
+  for (const key of synonyms.split(' ')) if (!canonical.has(key)) canonical.set(key, word)
+
+const materials = {
+  wings: ['winged'],
+  spores: ['healing'],
+  seeds: ['plantable'],
+  vines: ['tangled'],
+  shell: ['carapace'],
+  crystal: ['conductor'],
+  stone: ['solid', 'portable', 'heavy'],
+  barrel: ['solid', 'portable', 'fuel', 'container'],
+  wood: ['portable', 'fuel'],
+  fire: ['hot'],
+  ash: ['powder'],
+  enemy: ['alive'],
+  shield: ['defense'],
+  orb: ['incoming'],
+  rush: ['charging'],
+  rain: ['storm'],
+  sun: ['sunny'],
+}
+const rules = [
+  ['absorb', ['winged'], 'Steal the flame from a moth'],
+  ['harvest', ['healing'], 'Take a healer’s spores'],
+  ['eat', ['plantable'], 'Recover a heart'],
+  ['grow', ['plantable'], 'Bind the pack in vines'],
+  ['burn', ['tangled', 'hot'], 'Set the roots ablaze'],
+  ['break', ['carapace'], 'Pry off a crystal shell'],
+  ['grow', ['conductor'], 'Grow a personal ward'],
+  ['freeze', ['tangled'], 'Turn a tangle into ice'],
+  ['spark', ['conductor'], 'Charge a crystal'],
+  ['blast', ['charged'], 'Discharge crystal energy'],
+  ['shatter', ['conductor'], 'Shower foes with fragments'],
+  ['shoot', ['incoming'], 'Destroy an incoming projectile'],
+  ['reflect', ['charging'], 'Reverse a charge'],
+  ['pour', ['container'], 'Coat enemies in oil'],
+  ['clear', ['storm'], 'Disperse the storm'],
+  ['freeze', ['incoming'], 'Solidify a curse into a boulder'],
+  ['shatter', ['brittle'], 'Break a ward, frozen enemy or enlarged object'],
+  ['freeze', ['storm'], 'Freeze the rain'],
+  ['burn', ['alive', 'hot'], 'Ignite the nearest enemy'],
+  ['lightning', ['storm'], 'Discharge the storm through wet foes'],
+  ['break', ['defense'], 'Strip a ward'],
+  ['reflect', ['incoming'], 'Return hostile magic'],
+  ['absorb', ['incoming'], 'Steal health from a curse'],
+  ['throw', ['portable'], 'Launch at the nearest foe'],
+  ['burn', ['fuel', 'hot'], 'Light it for splash damage'],
+  ['break', ['solid'], 'Split it into smaller pieces'],
+  ['grow', ['portable'], 'Double its impact'],
+  ['blast', ['burning'], 'Explode across the field'],
+  ['scatter', ['powder'], 'Blind and slow the pack'],
+  ['throw', ['hot'], 'Sling a flame and leave ash'],
+  ['push', ['alive'], 'Force the pack back'],
+  ['spark', [], 'Strike the nearest foe'],
+]
+class SpellGraph {
+  nodes = new Map()
+  index = new Map()
+  next = 0
+  add(noun, x, props = {}) {
+    const node = { id: ++this.next, noun, x, ...props }
+    this.nodes.set(node.id, node)
+    const tags = [noun, ...materials[noun], ...Object.keys(props).filter((k) => props[k] === true)]
+    if (props.burning) tags.push('hot')
+    if (noun === 'shield' || props.frozen || props.big) tags.push('brittle')
+    for (const tag of tags) {
+      if (!this.index.has(tag)) this.index.set(tag, new Set())
+      this.index.get(tag).add(node.id)
+    }
+    return node
+  }
+  remove(node) {
+    this.nodes.delete(node.id)
+    for (const ids of this.index.values()) ids.delete(node.id)
+  }
+  select(tag) {
+    return Array.from(this.index.get(tag) || [], (id) => this.nodes.get(id))
+  }
+  choices() {
+    const out = new Map()
+    const emit = (phrase, verb, target, desc, source, mods = []) => {
+      if (!out.has(phrase)) out.set(phrase, { phrase, verb, target, source, desc, mods })
+    }
+    const heat = this.select('hot')[0]
+    for (const [verb, [tag, requires], desc] of rules) {
+      if (requires && !this.index.get(requires)?.size) continue
+      if (!tag) {
+        emit(verb, verb, null, desc)
+        continue
+      }
+      for (const obj of this.select(tag)) {
+        if (verb === 'spark' && obj.charged) continue
+        if ((verb === 'grow' && obj.big) || (verb === 'break' && obj.shard)) continue
+        if ((verb === 'burn' && obj.burning) || (tag === 'hot' && obj.burning)) continue
+        const base = verb + ' ' + obj.noun
+        emit(base, verb, obj, desc, requires ? heat : null)
+        if (verb !== 'throw' || tag !== 'portable') continue
+        if (obj.burning) emit('throw burning ' + obj.noun, verb, obj, desc)
+        if (obj.big) emit('throw big ' + obj.noun, verb, obj, desc)
+        // Compose optional transformations before launch, in either order.
+        const modifiers = []
+        if (!obj.big) modifiers.push('big')
+        if (heat && !obj.burning) modifiers.push('burning')
+        const combine = (path, left) => {
+          for (const m of left) {
+            const mods = [...path, m]
+            emit(
+              ['throw', ...mods, obj.noun].join(' '),
+              verb,
+              obj,
+              'Combine ' + mods.join(' + ') + ' with a throw',
+              mods.includes('burning') ? heat : null,
+              mods
+            )
+            combine(
+              mods,
+              left.filter((v) => v !== m)
+            )
+          }
+        }
+        combine([], modifiers)
+      }
+    }
+    const alias = (phrase, source) => {
+      const action = out.get(source)
+      if (action) out.set(phrase, action)
+    }
+    alias('absorb fire', 'absorb wings')
+    alias('absorb moth', 'absorb wings')
+    alias('harvest fire', 'absorb wings')
+    alias('absorb spores', 'harvest spores')
+    alias('harvest cap', 'harvest spores')
+    alias('grow spores', 'grow seeds')
+    alias('plant seeds', 'grow seeds')
+    alias('plant spores', 'grow seeds')
+    alias('eat spores', 'eat seeds')
+    alias('burn roots', 'burn vines')
+    alias('break snail', 'break shell')
+    alias('shatter shell', 'break shell')
+    alias('rush crystal', 'spark crystal')
+    alias('grow shield', 'grow crystal')
+    alias('lightning crystal', 'spark crystal')
+    if (this.select('sun').some((s) => !s.dry)) emit('call rain', 'rain', null, 'Summon a storm')
+    alias('rain', 'call rain')
+    alias('call sun', 'clear rain')
+    alias('sun', 'clear rain')
+    alias('freeze enemy', 'freeze rain')
+    alias('freeze', out.has('freeze rain') ? 'freeze rain' : 'freeze orb')
+    alias('shatter freeze', 'shatter enemy')
+    alias('shatter frozen enemy', 'shatter enemy')
+    alias('pour oil', 'pour barrel')
+    alias('oil enemy', 'pour barrel')
+    alias('oil', 'pour barrel')
+    alias('burn oil', 'burn enemy')
+    alias('lightning', 'lightning rain')
+    alias('lightning enemy', 'lightning')
+    alias('call lightning', 'lightning')
+
+    const incoming = this.select('orb')[0]?.payload
+    if (incoming) {
+      alias('reflect ' + incoming, 'reflect orb')
+      alias('absorb ' + incoming, 'absorb orb')
+    }
+    alias('reflect', out.has('reflect orb') ? 'reflect orb' : 'reflect rush')
+    return out
+  }
+  normalize(str, explicitAim = false) {
+    if (
+      /^(shoot|spark|zap|hit|strike|pierce) (?:the )?(heart|core|weak spot|weak point)$/i.test(
+        str.trim()
+      )
+    )
+      return 'spark at heart'
+    // Resolve the incoming object before 'shoot' becomes the throw alias.
+    // An explicit enemy destination still means launch a ground object.
+    const shot = str
+      .toLowerCase()
+      .trim()
+      .match(/^(shoot|zap|spark)(?:\s+(?:at\s+)?(?:the\s+)?(?:incoming\s+)?([a-z]+))?[.!?]*$/)
+    if (shot && !explicitAim) {
+      const incoming = this.select('orb')[0]
+      const noun = canonical.get(shot[2])
+      if (
+        noun === 'orb' ||
+        (incoming && noun && noun === incoming.payload) ||
+        (incoming && shot[1] === 'shoot' && !shot[2])
+      )
+        return 'shoot orb'
+    }
+    const aim = str
+      .trim()
+      .toLowerCase()
+      .split(/\s+(?:at|toward|towards|into)\s+/)
+    if (aim.length > 1) {
+      const target = aim
+        .slice(1)
+        .join(' at ')
+        .replace(/^(?:the|a|an)\s+/, '')
+        .replace(/[^a-z -]/g, '')
+        .trim()
+      return this.normalize(aim[0], true) + ' at ' + target
+    }
+    const tokens = str
+      .toLowerCase()
+      .replace(/[^a-z -]/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter((word) => !['the', 'a', 'an', 'at', 'my', 'their', 'please'].includes(word))
+    // Normalize common constructions without enumerating every possible noun.
+    const normalized = tokens
+      .join(' ')
+      .replace(/^set (.+) (?:on fire|ablaze|alight)$/, 'burn $1')
+      .replace(/^set fire to (.+)$/, 'burn $1')
+      .replace(/^turn (.+) (?:back|around)$/, 'reflect $1')
+      .replace(/^send (.+) back$/, 'reflect $1')
+      .replace(/^blow up (.+)$/, 'blast $1')
+      .replace(/^blow (.+) up$/, 'blast $1')
+      .replace(/^make (.+) (?:big|bigger|giant|huge)$/, 'grow $1')
+      .replace(/^make it rain$/, 'call rain')
+      .replace(/^bring out sun$/, 'clear rain')
+      .replace(/^put out (?:rain|storm)$/, 'clear rain')
+      .replace(/^hit (.+) with (.+)$/, '$2 $1')
+      .replace(/^(?:pour|spill|splash|dump) (?:oil|tar) (?:on|over) .+$/, 'pour barrel')
+      .replace(/^(?:coat|soak|drench) .+ (?:in|with) (?:oil|tar)$/, 'pour barrel')
+    // With no projectile named, shoot is the basic panic cast.
+    if (normalized === 'shoot') return 'spark'
+    if (/^(break|crack|smash|shatter|crush) shell$/.test(normalized)) return 'break shell'
+    if (normalized === 'charge crystal') return 'spark crystal'
+    const words = normalized.split(' ').map((w) => canonical.get(w) || w)
+    // Infusion is distinct from launching a projectile.
+    if (
+      words.length === 2 &&
+      ['fire', 'burning'].includes(words[0]) &&
+      ['barrel', 'wood', 'enemy'].includes(words[1])
+    )
+      words[0] = 'burn'
+    if (words.length > 1 && words.at(-1) !== 'fire') {
+      for (let i = 0; i < words.length - 1; i++) if (words[i] === 'fire') words[i] = 'burning'
+      if (['big', 'burning'].includes(words[0])) words.unshift('throw')
+    }
+    if (words.length === 1 && words[0] === 'absorb') words.push('orb')
+    if (words.length === 1 && words[0] === 'push') words.push('enemy')
+    return words.join(' ')
+  }
+  unavailable(str) {
+    const base = this.normalize(str).split(' at ')[0]
+    if (['rain', 'call rain'].includes(base))
+      return this.select('rain').length ? 'Already raining' : 'No moisture left in this clearing'
+    if (base === 'shatter enemy' && !this.select('frozen').length)
+      return 'Only frozen enemies can shatter'
+    if (base === 'freeze enemy' && !this.select('rain').length) return 'Freezing enemies needs rain'
+    if (
+      ['lightning', 'call lightning', 'lightning enemy', 'lightning rain'].includes(base) &&
+      !this.select('rain').length
+    )
+      return 'Lightning needs a storm'
+    if (base === 'burn enemy' && !this.select('hot').length) return 'No flame left to draw from'
+    return 'Unknown spell · Tab opens the spellbook'
+  }
+  resolve(str) {
+    const key = this.normalize(str)
+    const [base, aim] = key.split(' at ')
+    const action = this.choices().get(base)
+    if (!action || aim === undefined) return action
+    return aimed(action, aim)
+  }
+}
+// Preserve role names before the general noun dictionary collapses them to 'enemy'.
+function aimed(action, aim) {
+  if (!['throw', 'spark', 'lightning'].includes(action.verb) && action.phrase !== 'burn enemy')
+    return
+  const label = aim.replace(/ (enemy|foe|monster|imp|beast)$/, '')
+  let selector
+  if (['closest', 'nearest', 'front', 'first', 'near', 'closest to me'].includes(label))
+    selector = 'nearest'
+  else if (['furthest', 'farthest', 'last', 'back', 'rear', 'far'].includes(label))
+    selector = 'farthest'
+  else if (['caster', 'mage', 'witch', 'sorcerer', 'spellcaster', 'hex'].includes(label))
+    selector = 'caster'
+  else if (['moth', 'cap', 'snail'].includes(canonical.get(label))) selector = canonical.get(label)
+  else if (['heart', 'core', 'weak point', 'weak spot'].includes(label)) selector = 'heart'
+  else if (['boss', 'elder', 'thorn elder', 'antlers', 'giant'].includes(label)) selector = 'elder'
+  else if (['charging', 'rushing', 'charger'].includes(label)) selector = 'charging'
+  else if (
+    ['shielded', 'guard', 'armored', 'armoured'].includes(label) ||
+    canonical.get(label) === 'shield'
+  )
+    selector = 'shield'
+  else if (['wet', 'frozen', 'oiled'].includes(label)) selector = label
+  else if (canonical.get(label) === 'enemy') selector = 'nearest'
+  if (!selector) return
+  return { ...action, aim: selector, phrase: action.phrase + ' at ' + selector }
+}
+function selectFoe(foes, aim) {
+  const visible = foes.filter((f) => f.x <= 1450 && f.hp > 0).sort((a, b) => a.x - b.x)
+  if (aim === 'farthest') return visible.at(-1)
+  return visible.find((f) => {
+    switch (aim) {
+      case 'cap':
+      case 'moth':
+      case 'snail':
+        return f.role === aim
+      case 'nearest':
+        return true
+      case 'shield':
+        return f.guard
+      case 'caster':
+        return f.role === 'hex' || f.boss
+      case 'heart':
+        return f.boss && !f.guard
+      case 'elder':
+        return f.boss
+      case 'charging':
+        return f.dash || f.windup > 0
+      case 'wet':
+        return f.wet > 0
+      case 'oiled':
+        return f.oil
+      case 'frozen':
+        return f.frozen
+    }
+  })
+}
+if (typeof module !== 'undefined') module.exports = SpellGraph
+
+// Bounded Damerau-Levenshtein neighborhood. Never guess between two outcomes.
+function oneEdit(a, b) {
+  if (Math.abs(a.length - b.length) > 1 || a === b) return false
+  let i = 0
+  while (a[i] === b[i]) i++
+  if (a.length !== b.length)
+    return a.slice(i + +(a.length > b.length)) === b.slice(i + +(b.length > a.length))
+  return (
+    a.slice(i + 1) === b.slice(i + 1) ||
+    (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+  )
+}
+SpellGraph.prototype.repair = function (input) {
+  const [key, aim] = this.normalize(input).split(' at '),
+    choices = this.choices()
+  const hits = [...new Set(choices.values())].filter((c) => oneEdit(key, c.phrase))
+  if (hits.length !== 1) return null
+  return aim === undefined ? hits[0] : aimed(hits[0], aim) || null
+}

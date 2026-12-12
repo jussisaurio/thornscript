@@ -1,0 +1,344 @@
+let moisture = 0,
+  frozenNode = null,
+  rain = false,
+  weatherClock = 0,
+  field = null,
+  rushNode = null
+function syncFrozen() {
+  const target = foes.find((f) => f.frozen && f.slow > 0 && f.x <= 1450)
+  if (target === frozenNode?.owner) return
+  if (frozenNode) graph.remove(frozenNode)
+  frozenNode = target ? graph.add('enemy', target.x, { owner: target, frozen: true }) : null
+  refresh()
+}
+function syncWard() {
+  const target = foes.find((f) => f.guard && f.x <= 1450)
+  if (ward?.owner === target) return
+  if (ward) graph.remove(ward)
+  ward = target ? graph.add('shield', target.x, { owner: target }) : null
+  refresh()
+}
+function stripWard() {
+  if (!ward) return
+  const f = ward.owner
+  f.guard = false
+  f.slow = 2
+  accent(f.x, -90, cyan, false)
+  syncWard()
+}
+function clearOrb() {
+  if (orb) graph.remove(orb)
+  orb = null
+  orbTimer = 5
+  refresh()
+}
+function hurtPlayer() {
+  if (crystalWard) {
+    crystalWard = false
+    impact(178, -85, cyan, false)
+    float(230, -190, 'Blocked!', cyan)
+    note(690, 0.4, 0.06, 1100)
+    return
+  }
+  heroKick = 54
+  life--
+  hurt = 0.45
+  shake = 12
+  chain = 0
+  note(160, 0.35, 0.15, 36)
+  refresh()
+  if (!life) modal('lost')
+}
+function syncRush() {
+  const target = foes.find((f) => f.windup > 0 || f.dash)
+  if (target === rushNode?.owner) return
+  if (rushNode) graph.remove(rushNode)
+  rushNode = target ? graph.add('rush', target.x, { owner: target }) : null
+  refresh()
+}
+function reverseRush() {
+  const f = rushNode.owner
+  f.dash = false
+  f.windup = 0
+  f.reversed = true
+  float(f.x, -170, 'Turnabout!', gold)
+  note(140, 0.33, 0.13, 880)
+  syncRush()
+}
+function setWeather(wet) {
+  if (wet) {
+    if (rain || !moisture) return
+    moisture--
+  }
+  rain = wet
+  weatherClock = 0
+  if (rain && graph.select('burning').length) steam()
+  if (field) graph.remove(field)
+  field = graph.add(wet ? 'rain' : 'sun', 720, { dry: !wet && !moisture })
+  refresh()
+}
+function steam() {
+  for (const f of foes)
+    if (f.x < 1550) {
+      f.slow = 4
+      f.windup = 0
+      f.dash = false
+      burst(f.x, -65, 46, '#dbffff')
+    }
+  float(700, -225, 'Steam veil', cyan)
+}
+function advanceThreats(dt) {
+  weatherClock += dt
+  if (rain && weatherClock > 8) setWeather(false)
+  beat -= dt
+  if (beat <= 0) {
+    beat = 0.52 - level * 0.023
+    if (track.paused) {
+      note(95, 0.16, 0.048, 36)
+      note(54, 0.24, 0.032, 38, 0.16)
+    }
+  }
+  syncWard()
+  if (ward) ward.x = ward.owner.x
+  const caster = foes.find(
+    (f) => !f.flurry && !f.frozen && (f.boss || f.role === 'hex') && f.x < 1430
+  )
+  if (orb) {
+    orb.t = travelProgress(orb)
+    orb.x = orb.origin + (235 - orb.origin) * orb.t
+    if (orb.payload) {
+      orb.age = orb.duration * orb.t
+      const t = orb.t
+      orb.y = orb.startY + (-88 - orb.startY) * t - 520 * t * (1 - t)
+    } else orb.y = -215 + 25 * Math.sin(time * 5)
+    if (orb.x <= 235) {
+      clearOrb()
+      hurtPlayer()
+      if (!life) return
+    }
+  } else if (caster && (orbTimer -= dt) <= 0) {
+    caster.cast = 0.36
+    const start = Math.max(260, caster.x - 48)
+    orb = graph.add('orb', start, {
+      y: -215,
+      origin: start,
+      t: 0,
+      startTime: musicTime,
+      duration: landing(caster.enraged ? 2.7 : 3.7),
+    })
+    note(850, 0.65, 0.1, 148)
+    refresh()
+  }
+  for (const f of foes) {
+    if (f.flurry) continue
+    f.cast -= dt
+    moveFoe(f, dt)
+    f.flash -= dt
+    f.slow -= dt
+    f.wet -= dt
+    if (f.slow <= 0) f.frozen = false
+    if (rain && !f.oil && f.x < 1500) f.wet = 3
+    if (f.hp <= 0) continue
+    if (!f.frozen && f.root <= 0) creatureStep(f, dt)
+    if (f.root > 0) {
+      f.root -= dt
+      continue
+    }
+    if (f.reversed) {
+      if (!f.collision) f.x += dt * 1140
+      const victim = foes.includes(f.collision)
+        ? f.collision
+        : foes.find((v) => v !== f && v.x >= f.x - 35 && v.x < f.x + 110)
+      if (victim && !contact(f)) {
+        f.collision = victim
+        continue
+      }
+      if (!victim && f.collision) {
+        f.collision = null
+        delete f.hitAt
+      }
+      if (victim || f.x > 1500) {
+        f.hp = 0
+        fall(f)
+        kills++
+        if (victim) {
+          victim.guard = false
+          victim.slow = 2
+          strike(victim, 7, gold, 85, true)
+          float(victim.x, -200, 'Collision!')
+        }
+      }
+      continue
+    }
+    f.plant = Math.max(0, (f.plant || 0) - dt)
+    if (f.frozen || f.recoil > 20 || f.cast > 0 || (f.brace && f.plant > 0)) continue
+    const step = dt * (f.slow > 0 ? 0.23 : 1)
+    if (f.windup > 0) {
+      f.windup -= step
+      if (f.windup <= 0) f.dash = true
+    } else if (
+      !f.dash &&
+      !f.guard &&
+      !f.boss &&
+      !species[f.role] &&
+      f.role !== 'hex' &&
+      f.x < (level === 0 ? 810 : 1030) &&
+      f.x > 570 &&
+      !f.rushed
+    ) {
+      f.windup = 2.65
+      f.rushed = true
+      note(120, 0.5, 0.08, 320)
+    } else {
+      const travel = step * (f.dash ? 790 : f.speed)
+      f.x -= travel
+      f.stride += travel / (f.boss ? 23 : 14)
+    }
+    if (f.x < (f.boss ? 335 : 275)) {
+      f.x = f.boss ? 334 : 274
+      if (!contact(f)) continue
+      f.dash = false
+      f.rushed = false
+      shove(f, 465)
+      f.vy = -540
+      f.y = -1
+      hurtPlayer()
+      if (!life) return
+    }
+  }
+  foes = foes.filter((f) => f.hp > 0)
+  if (!foes.some((f) => f.root > 0) && graph.index.get('vines')?.size) {
+    for (const node of graph.select('vines')) graph.remove(node)
+    refresh()
+  }
+  syncRush()
+  syncWard()
+  syncParts()
+}
+function paintForest(ground) {
+  // The distant vista pans within a single painting. Crossfade at the grove.
+  const blend = level >= 3 ? 1 : level === 2 && phase === 'walking' ? transition : 0
+  function layer(img, seam) {
+    if (!img.naturalWidth) return
+    const pan = 126 + 108 * Math.sin(distance / 1130 - 0.9)
+    ctx.drawImage(img, 0, 0, 1942, seam, -pan, -10, 1692, ground + 12)
+    const d = distance + 14,
+      first = Math.floor(d / 1692)
+    for (let i = first; i <= first + 1; i++) {
+      ctx.save()
+      ctx.translate(i * 1692 - d + (i % 2 ? 1692 : 0), 0)
+      ctx.scale(i % 2 ? -1 : 1, 1)
+      ctx.drawImage(img, 0, seam - 1, 1942, 810 - seam, 0, ground - 1, 1693, H - ground + 14)
+      ctx.restore()
+    }
+  }
+  if (blend < 1) layer(images.wood, 612)
+  if (blend > 0) {
+    ctx.globalAlpha = blend
+    layer(images.dusk, 589)
+    ctx.globalAlpha = 1
+  }
+  forestBand(ground, blend)
+  if (rain) {
+    ctx.fillStyle = '#13224a73'
+    ctx.fillRect(-10, -10, 1460, H + 20)
+    ctx.strokeStyle = '#c2fbff8a'
+    ctx.lineWidth = 1.6
+    ctx.beginPath()
+    for (let i = 0; i < 270; i++) {
+      const y = (i * 321 + time * 1030) % (ground + 35),
+        x = (i * 447.3 + 1500 - y * 0.32) % 1500
+      ctx.moveTo(x, y)
+      ctx.lineTo(x - 7, y + 24)
+    }
+    ctx.stroke()
+  }
+}
+function paintThreat(f, w) {
+  const x = f.x
+  if (f.guard) {
+    ctx.save()
+    ctx.translate(x, -w * 0.46)
+    ctx.strokeStyle = '#adffff'
+    ctx.lineWidth = 4
+    ctx.fillStyle = '#155be944'
+    ctx.shadowColor = '#167cff'
+    ctx.shadowBlur = 14
+    ctx.beginPath()
+    for (let i = 0; i < 6; i++)
+      ctx.lineTo(Math.sin((i * Math.PI) / 3) * w * 0.77, Math.cos((i * Math.PI) / 3) * w * 0.72)
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+    ctx.restore()
+  }
+  if (f.windup > 0 || f.dash) {
+    ctx.fillStyle = '#ff153755'
+    ctx.fillRect(190, -17, x - 190, 17)
+    ctx.fillStyle = '#ff2848'
+    ctx.fillRect(190, -7, (x - 190) * (1 - Math.max(0, f.windup) / 2.65), 7)
+    glow(x, -70, 124, '#ff1647')
+    badge(x, -w - 42, '!', true)
+  }
+  if (f.oil || f.wet > 0) {
+    ctx.fillStyle = f.oil ? '#40263e' : '#55ddff'
+    ctx.strokeStyle = f.oil ? '#ffbf57' : '#0b4673'
+    ctx.lineWidth = 2
+    for (let j = 0; j < 3; j++) {
+      const y = -w * 0.7 + ((time * 75 + j * 33) % 65),
+        a = x - 32 + j * 27
+      ctx.beginPath()
+      ctx.moveTo(a, y - 14)
+      ctx.quadraticCurveTo(a - 13, y + 4, a, y + 4)
+      ctx.quadraticCurveTo(a + 13, y + 4, a, y - 14)
+      ctx.fill()
+      ctx.stroke()
+    }
+  }
+}
+function paintOrb() {
+  if (!orb) return
+  const { x, y } = orb
+  if (orb.payload) {
+    glow(x, y, 105, '#ff4244')
+    if (orb.payload === 'wood') item({ noun: 'wood', x, lift: -y - 13 }, 0)
+    else if (orb.payload === 'fire') flames(x, y, 120)
+    else sprite(orb.payload, x, y + orb.size / 2, orb.size, -orb.age * 6)
+    return
+  }
+  glow(x, y, 105, '#880032')
+  sigil(x, y, 44, time * 3)
+  glow(x, y, 46, '#ff005b')
+  glow(x, y, 20, '#ffffff')
+  trail(x, y, '#ff246b', false)
+}
+
+function paintIce(w, x) {
+  ctx.save()
+  ctx.translate(x, 0)
+  ctx.scale(w, w)
+  ctx.lineWidth = 0.014
+  ctx.strokeStyle = '#cfffff'
+  for (const [base, height, tilt] of [
+    [-0.31, 0.76, -0.22],
+    [0.26, 0.91, 0.2],
+    [0, 0.66, 0.08],
+  ]) {
+    ctx.fillStyle = '#74eaff75'
+    ctx.beginPath()
+    ctx.moveTo(base - 0.19, 0)
+    ctx.lineTo(base + tilt - 0.16, -height * 0.7)
+    ctx.lineTo(base + tilt, -height)
+    ctx.lineTo(base + tilt + 0.18, -height * 0.7)
+    ctx.lineTo(base + 0.19, 0)
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(base + tilt, -height)
+    ctx.lineTo(base, -0.25)
+    ctx.lineTo(base + 0.19, 0)
+    ctx.stroke()
+  }
+  ctx.restore()
+}

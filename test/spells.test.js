@@ -1,0 +1,188 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const SpellGraph = require('../src/spells')
+test('modifier order and aliases bind the same materials', () => {
+  const g = new SpellGraph()
+  const stone = g.add('stone', 0)
+  assert.equal(g.resolve('throw big burning rock'), undefined)
+  const fire = g.add('fire', 1)
+  for (const s of ['hurl giant flaming rock', 'throw burning big stone', 'fire big stone']) {
+    const c = g.resolve(s)
+    assert.equal(c.target, stone)
+    assert.equal(c.source, fire)
+  }
+  g.remove(stone)
+  assert.equal(g.resolve('throw stone'), undefined)
+})
+test('new fuel and heat sources change available verbs', () => {
+  const g = new SpellGraph()
+  const b = g.add('barrel', 0)
+  assert.equal(g.resolve('ignite keg'), undefined)
+  const wood = g.add('wood', 1, { burning: true })
+  assert.equal(g.resolve('ignite keg').source, wood)
+  assert.equal(g.resolve('explode log').target, wood)
+  g.remove(b)
+  assert.equal(g.resolve('ignite keg'), undefined)
+  g.add('stone', 2, { big: true })
+  assert.ok(g.resolve('shatter boulder'))
+})
+test('typos are bounded and ambiguous corrections fail closed', () => {
+  const g = new SpellGraph()
+  g.add('stone', 1)
+  for (const s of ['thorw rock', 'throw stne', 'throw stonee', 'throw stine'])
+    assert.equal(g.repair(s).phrase, 'throw stone')
+  assert.equal(g.repair('throw stxxe'), null)
+  g.choices = () =>
+    new Map([
+      ['a', { phrase: 'throw stone' }],
+      ['b', { phrase: 'throw stove' }],
+    ])
+  assert.equal(g.repair('throw stoe'), null)
+})
+test('reaction windows track incoming effects and disambiguate targets', () => {
+  const g = new SpellGraph()
+  assert.equal(g.resolve('reverse'), undefined)
+  const f = g.add('rush', 650)
+  assert.equal(g.resolve('reverse charge').target, f)
+  const orb = g.add('orb', 700)
+  assert.equal(g.resolve('reflect').target, orb)
+  assert.equal(g.resolve('freeze projectile').target, orb)
+  assert.equal(g.resolve('steal magic').target, orb)
+  g.remove(orb)
+  assert.equal(g.resolve('reverse').target, f)
+  assert.equal(g.resolve('absorb'), undefined)
+})
+test('environment unlocks and retires opportunity spells', () => {
+  const g = new SpellGraph()
+  const dry = g.add('sun', 0)
+  assert.equal(g.resolve('summon storm').verb, 'rain')
+  assert.equal(g.resolve('freeze'), undefined)
+  g.remove(dry)
+  g.add('rain', 0)
+  assert.equal(g.resolve('ice').verb, 'freeze')
+  assert.equal(g.resolve('stop rain').verb, 'clear')
+  const foe = g.add('enemy', 700, { frozen: true })
+  assert.equal(g.resolve('shatter ice').target, foe)
+  g.remove(foe)
+  assert.equal(g.resolve('shatter ice'), undefined)
+})
+test('natural constructions still require live objects', () => {
+  const g = new SpellGraph()
+  const b = g.add('barrel', 100)
+  assert.equal(g.resolve('set the keg on fire'), undefined)
+  g.add('fire', 220)
+  assert.equal(g.resolve('set fire to the cask').target, b)
+  assert.equal(g.resolve('set the barrel on fire').target, b)
+  assert.equal(g.resolve('make the barrel bigger').verb, 'grow')
+  assert.equal(g.resolve('coat the pack in oil').target, b)
+  const rush = g.add('rush', 530)
+  assert.equal(g.resolve('turn the charge around').target, rush)
+  g.remove(rush)
+  assert.equal(g.resolve('turn the charge around'), undefined)
+})
+test('reviewed matches respect materials, active heat and action boundaries', () => {
+  const g = new SpellGraph()
+  const b = g.add('barrel', 100)
+  assert.equal(g.resolve('fire barrel'), undefined)
+  const flame = g.add('fire', 220)
+  for (const s of ['fire barrel', 'heat drum', 'ignite cask']) {
+    assert.equal(g.resolve(s).verb, 'burn')
+    assert.equal(g.resolve(s).source, flame)
+  }
+  g.remove(b)
+  const lit = g.add('barrel', 100, { burning: true })
+  for (const s of ['toss barrel', 'lob vat', 'yeet fire barrel', 'heave the drum']) {
+    assert.equal(g.resolve(s).verb, 'throw')
+    assert.equal(g.resolve(s).target, lit)
+  }
+  for (const s of [
+    'dunk barrel',
+    'freeze barrel',
+    'throw whiskey',
+    'throw basketball',
+    'heave granite',
+  ]) {
+    assert.equal(g.resolve(s), undefined)
+  }
+  g.add('stone', 325)
+  assert.equal(g.resolve('heave granite').phrase, 'throw stone')
+})
+test('a batted object can be reclaimed or redirected only while incoming', () => {
+  const g = new SpellGraph()
+  const ball = g.add('orb', 750, { payload: 'stone' })
+  assert.equal(g.resolve('catch rock').target, ball)
+  assert.equal(g.resolve('reverse boulder').target, ball)
+  assert.equal(g.resolve('reflect barrel'), undefined)
+  g.remove(ball)
+  assert.equal(g.resolve('catch rock'), undefined)
+})
+
+test('aim clauses support aliases and typo repair without falling back to the front', () => {
+  const g = new SpellGraph()
+  g.add('stone', 100)
+  assert.equal(g.resolve('toss the rock at the ward').aim, 'shield')
+  assert.equal(g.resolve('yeet stone at the elder').aim, 'elder')
+  assert.equal(g.resolve('throw rock at charging imp').aim, 'charging')
+  assert.equal(g.repair('thorw rock at closest enemy').aim, 'nearest')
+  assert.equal(g.resolve('throw rock at banana'), undefined)
+  assert.equal(g.repair('throw rock at banana'), null)
+})
+
+test('shoot alone fires a spark while a named projectile still throws', () => {
+  const g = new SpellGraph()
+  assert.equal(g.resolve('SHOOT!').verb, 'spark')
+  assert.equal(g.resolve('shoot at closest enemy').aim, 'nearest')
+  assert.equal(g.resolve('shoot at caster').verb, 'spark')
+  assert.equal(g.resolve('shoot rock'), undefined)
+  const rock = g.add('stone', 300)
+  assert.equal(g.resolve('shoot rock').target, rock)
+  assert.equal(g.resolve('shoot rock at shield').verb, 'throw')
+})
+
+test('shoot intercepts the matching incoming object ahead of a ground item', () => {
+  const g = new SpellGraph()
+  const stone = g.add('stone', 420)
+  const incoming = g.add('orb', 840, { payload: 'stone' })
+  for (const s of [
+    'shoot',
+    'shoot rock',
+    'shoot at the rock',
+    'shoot incoming stone',
+    'shoot projectile',
+    'zap boulder',
+  ]) {
+    assert.equal(g.resolve(s).verb, 'shoot')
+    assert.equal(g.resolve(s).target, incoming)
+  }
+  assert.equal(g.resolve('shoot barrel'), undefined)
+  assert.equal(g.resolve('shoot rock at shield').target, stone)
+  assert.equal(g.resolve('shoot at closest enemy').verb, 'spark')
+  g.remove(incoming)
+  assert.equal(g.resolve('shoot rock').target, stone)
+  assert.equal(g.resolve('shoot').verb, 'spark')
+  assert.equal(g.resolve('shoot at rock'), undefined)
+  const curse = g.add('orb', 1000)
+  assert.equal(g.resolve('shoot orb').target, curse)
+  assert.equal(g.resolve('shoot rock').target, stone)
+})
+
+test('creature actions require the matching live material', () => {
+  const g = new SpellGraph()
+  for (const [part, text] of [
+    ['wings', 'steal flame'],
+    ['spores', 'harvest spores'],
+    ['shell', 'break shell'],
+    ['seeds', 'plant seeds'],
+    ['vines', 'freeze roots'],
+    ['crystal', 'charge crystal'],
+  ]) {
+    assert.equal(g.resolve(text), undefined)
+    const o = g.add(part, 420)
+    assert.equal(g.resolve(text).target, o)
+    g.remove(o)
+    assert.equal(g.resolve(text), undefined)
+  }
+  g.add('crystal', 420, { charged: true })
+  assert.equal(g.resolve('spark prism'), undefined)
+  assert.equal(g.resolve('blast gem').verb, 'blast')
+})
