@@ -49,6 +49,6 @@ On macOS, `node scripts/vocabulary.js` can suggest related words using Swift and
 
 ## Art and music
 
-The illustrations and sprite sheets were created for Thornscript with AI assistance. The soundtrack features **Spyboys From Hell** in the forest and **DT Groove** for the Thorn Elder. Both tracks were made with Suno. The beat maps follow the recordings and the game can also run muted.
+The illustrations and sprite sheets were created for Thornscript with AI assistance. The soundtrack features **Spyboys From Hell** in the forest and **DT Groove** for the Thorn Elder. Both tracks are remixes of original demos by jussisaurio, produced with Suno. The beat maps follow the recordings and the game can also run muted.
 
 No reuse license is granted here for the code, artwork, or recordings.
