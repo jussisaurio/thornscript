@@ -150,43 +150,15 @@ function setSpellCurtain(closed) {
   input.readOnly = closed || !!spectator
   input.classList.toggle('curtained', closed)
 }
-function loadWave(cargo = null) {
-  if (window.Audio) {
-    prepareScene(stages[level])
-    if (phase !== 'ready') prepareScene(stages[level + 1])
-  }
-  spectator?.reset()
-  startMeasure()
-  resetHeckles()
-  entryCargo = cargo
-  departures = []
-  stopFill()
-  accents = []
-  cueSong(stages[level].world || 1, stages[level].id)
-  waveKills = kills
-  waveCasts = casts
-  crystalWard = false
-  graph = new SpellGraph()
-  installMachinery(stages[level])
-  if (cargo) graph.add(cargo.noun, 95, { ...cargo, held: true, lift: 110 })
-  activeClue = ''
-  for (const [noun, x] of clearings[level]) graph.add(noun, x)
-  hop = null
-  camera = 0
-  distance = spacing * level
-  progress.finale = null
-  setSpellCurtain(false)
-  dead = []
-  dust = []
-  labels = []
-  effects.length = 0
-  foes = waves[level].map(([x, hp, speed, role]) => ({
+function makeFoe([x, hp, speed, role]) {
+  return {
     x,
     hp,
     max: hp,
     speed,
     role,
     boss: role === 'elder',
+    ...(role === 'king' ? { rotor: true, dynamo: true } : {}),
     act: 1,
     guard: role === 'guard' || role === 'elder' || role === 'king',
     y:
@@ -210,7 +182,45 @@ function loadWave(cargo = null) {
     wet: 0,
     windup: 0,
     dash: false,
-  }))
+  }
+}
+function loadWave(cargo = null) {
+  if (window.Audio) {
+    prepareScene(stages[level])
+    if (phase !== 'ready') prepareScene(stages[level + 1])
+  }
+  spectator?.reset()
+  startMeasure()
+  resetHeckles()
+  progress.remark = progress.aside = null
+  progress.mistakes = progress.zaps = 0
+  entryCargo = cargo
+  departures = []
+  stopFill()
+  accents = []
+  cueSong(stages[level].world || 1, stages[level].id)
+  waveKills = kills
+  waveCasts = casts
+  crystalWard = false
+  graph = new SpellGraph()
+  installMachinery(stages[level])
+  if (cargo) graph.add(cargo.noun, 95, { ...cargo, held: true, lift: 110 })
+  activeClue = ''
+  for (const [noun, x] of clearings[level]) graph.add(noun, x)
+  hop = null
+  camera = 0
+  distance = spacing * level
+  progress.finale = null
+  setSpellCurtain(false)
+  dead = []
+  dust = []
+  labels = []
+  effects.length = 0
+  foes = waves[level].map(makeFoe)
+  if (stages[level].windup) foes[0].windupLength = stages[level].windup
+  const king = foes.find((f) => f.role === 'king')
+  if (king)
+    for (const part of ['rotor', 'coolant', 'dynamo']) graph.add(part, king.x, { owner: king })
   // Keep the next soloist outside combat, including area hits and targeting.
   progress.reserve = stages[level].sequential ? foes.splice(1) : []
   if (progress.reserve.length) foes[0].silent = true
@@ -318,10 +328,24 @@ function showTyping() {
 function refresh(event) {
   const status = $('weather')
   if (progress.plant) {
-    const ready = stages[level].controls.filter((name) => graph.index.get(name)?.size).length
+    const ready = progress.plant.controls.filter((name) => graph.index.get(name)?.size).length
     status.textContent = ready
       ? '◆  ' + ready + (ready === 1 ? ' control ready' : ' controls ready')
       : '—  Controls spent'
+    const p = progress.plant
+    if (p.printing)
+      status.textContent = graph.select('cable').length
+        ? '◆  Assembly shielded'
+        : '◇  Hatch exposed'
+    else if (stages[level].id === 'crown') {
+      const systems = graph.select('rotor').length + graph.select('dynamo').length
+      status.textContent = systems ? '⚙  ' + systems + ' / 2 systems online' : '⚙  Armor offline'
+    } else if (p.armed) status.textContent = '⚡  Press armed'
+    else if (p.pressurized) status.textContent = '◆  Double pressure'
+    else if (p.shared && ready) status.textContent = '◆  One fuse · two branches'
+    else if (stages[level].floors) status.textContent = '▲  Floor ' + (p.floor + 1) + ' / 3'
+    else if (stages[level].salvage && !ready)
+      status.textContent = '⚙  ' + graph.select('wreck').length + ' salvaged'
     status.title = 'A diamond marks a ready control. A dash means spent.'
   } else {
     status.title = 'One storm per clearing'
@@ -351,6 +375,11 @@ function refresh(event) {
       if (exact ? action !== exact : !phrase.startsWith(prefix)) continue
       if (action.target) selected.add(action.target)
       if (action.source) selected.add(action.source)
+    }
+    if (progress.plant?.printing && input.value.includes(' at ')) {
+      const attack = graph.resolve(input.value)
+      if (attack?.verb === 'sabotage' || attack?.verb === 'shutdown')
+        selected.add(graph.select('assembly')[0])
     }
     // Wait for a specific match before framing multiple unrelated machines.
     if (progress.plant && !exact && selected.size > 1) selected.clear()
@@ -405,10 +434,39 @@ function journalPage() {
       name: 'Ironworks',
       tip: 'A lit diamond marks a usable control. A dash means it is spent. Reverse the conveyor or jam its gears once per drive. Vent steam to ground drones. Drop the piston on a tight group to strip armor. The crane gathers metal, the fan turns drone shots around and the coil conducts through wet machines. Steam stops drones casting. Take a battery to drain it for a ward or overload it around wet machinery.',
     })
+  for (const [id, name, tip] of [
+    [
+      'pressure',
+      'Hydraulics',
+      'Closing a valve doubles the force of a connected press. Venting spends the same steam.',
+    ],
+    [
+      'split',
+      'Shared power',
+      'Follow the cables. A single fuse can power either branch. A powered press waits for a grounded target.',
+    ],
+    [
+      'yard',
+      'Salvage',
+      'A fallen machine in a scrapyard leaves a gear. Weld the wreckage into a ward or throw it.',
+    ],
+    [
+      'pirate',
+      'Pirate Radio',
+      'Hack the signal to recruit a machine. Each light above it is one shot.',
+    ],
+    [
+      'assembly',
+      'Production',
+      'A cable powers the hatch shield. Cut the feed, then destroy the printer. A loaded crane punches through both.',
+    ],
+    ['dock', 'Loading Dock', 'The crane carries its load to the far end of the rail.'],
+  ])
+    if (furthest >= stageIndex[id]) seen.push({ name, tip })
   if (furthest >= stageIndex.crown)
     seen.push({
       name: 'Clockwork King',
-      tip: 'A ward covers its core. Short out the machinery or crack the shield to expose it.',
+      tip: 'The gears drive his legs. Crush them or jam the rotor after stripping the ward. Steam or coolant lets a current short the dynamo. Each live system protects part of his armor.',
     })
   const guide = seen
     .map((e) => '<article><strong>' + e.name + '</strong><span>' + e.tip + '</span></article>')
@@ -444,16 +502,16 @@ function journalPage() {
     '</h3>' +
     (notes || '<p>Combine spells to reveal a new entry.</p>') +
     (guide
-      ? '<details><summary>Creatures encountered · ' +
-        seen.length +
-        '</summary>' +
-        guide +
-        '</details>'
+      ? '<details><summary>Field notes · ' + seen.length + '</summary>' + guide + '</details>'
       : '')
   )
 }
 function modal(kind) {
   mode = kind
+  if (kind === 'book' && phase === 'playing') {
+    progress.books = (progress.books || 0) + 1
+    if (progress.books % 3 === 0) reactTo('book')
+  }
   const book = kind === 'book',
     ended = ['won', 'lost'].includes(kind)
   panel.querySelector('h1').textContent = {
@@ -520,6 +578,7 @@ $('retry').onclick = () => {
   shown.clear()
   tell('')
   loadWave(entryCargo)
+  reactTo('retry')
   syncMusic()
   input.focus()
 }
@@ -546,6 +605,10 @@ $('enter').onclick = (e) => {
 canvas.onclick = () => (phase === 'ready' ? $('play').focus() : input.focus())
 input.oninput = (e) => {
   typing.insert(e)
+  if (!progress.fast && typing.total >= 30 && typing.live >= 110) {
+    progress.fast = true
+    reactTo('fast')
+  }
   queued = false
   const recognized = refresh(e)
   if (!recognized) note([392, 494, 587, 659, 784, 880][input.value.length % 6], 0.15, 0.023)
@@ -614,7 +677,10 @@ function submitSpell() {
   selected.clear()
   if (hearts) {
     unlimitedHearts = !unlimitedHearts
-    if (unlimitedHearts) life = 5
+    if (unlimitedHearts) {
+      life = 5
+      reactTo('cheat')
+    }
     tell(unlimitedHearts ? '∞  Unlimited hearts' : 'Mortal again')
   } else {
     const next = boss
@@ -665,6 +731,7 @@ function cast() {
     if (fix || unknown) {
       streak = 0
       lastRemark = 'typo'
+      noticeCast(null, true)
     }
     tell(fix ? 'Typo Mana empty · Try again' : reason)
     showTyping()
@@ -673,6 +740,25 @@ function cast() {
     return
   }
   const action = exact || fix
+  const king = foes.find((f) => f.role === 'king')
+  let blocked
+  if (action.verb === 'shutdown' && graph.select('cable').length) {
+    progress.plant.blocked = 0.75
+    blocked = 'Shield powered · follow the cable'
+  } else if (action.verb === 'seize' && king?.guard) blocked = 'The ward covers the rotor'
+  else if (action.verb === 'short' && !(king?.wet > 0))
+    blocked = 'Dry winding · the charge won’t jump'
+  else if (action.aim === 'heart' && king)
+    blocked =
+      king.rotor || king.dynamo
+        ? 'No heart · trace the moving parts'
+        : 'Armor offline · hit the chassis'
+  if (blocked) {
+    tell(blocked)
+    input.select()
+    note(155, 0.2, 0.05, 60)
+    return
+  }
   const aim = action.aim || (action.verb === 'pour' ? 'nearest' : null)
   const locked = aim
     ? selectFoe(foes, aim)
@@ -696,8 +782,14 @@ function cast() {
     input.select()
     return
   }
+  if (['hack', 'hackDrone'].includes(action.verb) && !hackTarget(action.verb === 'hackDrone')) {
+    tell('No free machine in signal range')
+    input.select()
+    return
+  }
   if (usesSpark(action)) {
     if (progress.sparks < 1) {
+      if (progress.zaps === 2) noticeCast(action, false)
       tell('Spark spent · recharging')
       input.select()
       note(145, 0.14, 0.044, 78)
@@ -705,6 +797,7 @@ function cast() {
     }
     progress.sparks--
   }
+  noticeCast(action, !!fix)
   const plainPush = action.verb === 'push' && !graph.select('burning').length
   const setup = plainPush || ['take', 'drop'].includes(action.verb)
   if (fix) {
@@ -1316,6 +1409,7 @@ function tick(dt) {
         f.frozen = false
         burst(f.x, -85, 64, cyan)
       }
+      if (f.dynamo && f.wet > 0 && s.verb === 'reflect') disableSystem(f, 'dynamo')
       if (f.guard && ['throw', 'spark', 'break', 'reflect'].includes(s.verb)) {
         float(f.x, -168, 'Deflected', '#9affff')
         burst(f.x - 80, -80, 20, cyan)
@@ -1336,7 +1430,7 @@ function tick(dt) {
         f.guard = false
         burst(f.x, -120, 70, cyan)
       }
-      if (f.boss || f.role === 'king') {
+      if (f.boss) {
         if (s.heart && f === front && !f.guard) {
           damage += 8
           f.slow = 3
@@ -1378,7 +1472,13 @@ function tick(dt) {
     }
   }
   shots = shots.filter((s) => s.t < 1)
+  if (!foes.length && progress.plant?.printing) {
+    if (orb) clearOrb()
+    shots = []
+    return
+  }
   if (!foes.length && progress.reserve.length) {
+    if (stages[level].floors && !nextLanding(progress.plant, dt)) return
     // Bolts aimed at the guard cannot hit a speaker who hasn't entered yet.
     shots = []
     const next = progress.reserve.shift()
@@ -1520,6 +1620,7 @@ function item(o, dx) {
     y = 6 - (o.lift || 0),
     w = propSize(o)
   shadow(x, w)
+  if (o.wreck) glow(x, y - w / 2, w * 0.81, cyan)
   if (lit) {
     glow(x, y - w / 2, w, cyan)
     if (progress.plant) {
@@ -1677,9 +1778,8 @@ function draw() {
     }
     if (f.root > 0) drawRoots(x, w)
     if (f.frozen && f.slow > 0) paintIce(w, x)
-    if (f.boss || f.role === 'king') {
-      if (!f.guard) drawHeart(x, -135)
-    }
+    if (f.boss && !f.guard) drawHeart(x, -135)
+    if (f.role === 'king') drawArmor(f, x, y)
     ctx.restore()
   }
   for (const s of shots) {

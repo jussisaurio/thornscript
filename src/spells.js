@@ -8,6 +8,12 @@ for (const [word, synonyms] of Object.entries(vocabulary.reviewed))
   for (const key of synonyms.split(' ')) if (!canonical.has(key)) canonical.set(key, word)
 
 const materials = {
+  cable: [],
+  rotor: [],
+  coolant: [],
+  dynamo: [],
+  assembly: [],
+  radio: [],
   magnet: [],
   fan: [],
   coil: [],
@@ -221,6 +227,82 @@ class SpellGraph {
       emit(phrase, verb, target, description)
       for (const text of [noun, 'activate ' + noun, ...extras]) alias(this.normalize(text), phrase)
     }
+    const assembly = this.select('assembly')[0],
+      radio = this.select('radio')[0],
+      wreck = this.select('wreck')[0]
+    const cable = this.select('cable')[0],
+      rotor = this.select('rotor')[0],
+      dynamo = this.select('dynamo')[0],
+      coolant = this.select('coolant')[0]
+    if (cable) {
+      emit('break cable', 'disconnect', cable, 'Cut power to the hatch shield')
+      for (const v of [
+        'kill',
+        'jam',
+        'clear',
+        'shatter',
+        'blast',
+        'spark',
+        'absorb',
+        'drop',
+        'unplug',
+        'disconnect',
+        'pull',
+        'shoot',
+        'cut',
+        'slice',
+      ])
+        alias(this.normalize(v + ' cable'), 'break cable')
+      for (const text of [
+        'cut power',
+        'disconnect power',
+        'kill power',
+        'unplug assembly',
+        'disconnect assembly',
+      ])
+        alias(this.normalize(text), 'break cable')
+    }
+    if (rotor) {
+      emit('jam rotor', 'seize', rotor, 'Lock the exposed drive')
+      for (const v of ['freeze', 'break', 'shatter', 'clear']) alias(v + ' rotor', 'jam rotor')
+      if (!belt) alias('jam gears', 'jam rotor')
+    }
+    if (coolant) {
+      emit('vent coolant', 'leak', coolant, 'Flood the winding with coolant')
+      for (const v of ['break', 'pour', 'shatter', 'drop']) alias(v + ' coolant', 'vent coolant')
+    }
+    if (dynamo) {
+      emit('spark dynamo', 'short', dynamo, 'Short a wet dynamo')
+      for (const v of ['overload', 'lightning', 'rush', 'throw', 'power'])
+        alias(v + ' dynamo', 'spark dynamo')
+    }
+    if (assembly) {
+      emit('break assembly', 'shutdown', assembly, 'Stop production and destroy the printer')
+      for (const v of [
+        'kill',
+        'jam',
+        'clear',
+        'close',
+        'shatter',
+        'blast',
+        'disable',
+        'overload',
+        'spark',
+        'shutdown',
+      ])
+        alias(v + ' assembly', 'break assembly')
+    }
+    if (radio) {
+      emit('hack drone', 'hackDrone', radio, 'Recruit a flying machine')
+      emit('hack bot', 'hack', radio, 'Turn the nearest machine against its own line')
+      for (const v of ['hack radio', 'hack enemy', 'hack', 'activate radio', 'use radio'])
+        alias(this.normalize(v), 'hack bot')
+    }
+    if (wreck) emit('weld scrap', 'weld', wreck, 'Convert a fallen machine into a ward')
+    if (valve?.hydraulic && piston) {
+      emit('close valve', 'seal', valve, 'Force the remaining steam into the press')
+      alias('jam valve', 'close valve')
+    }
     if (belt) {
       emit('reverse belt', 'backdrive', belt, 'Reverse the conveyor')
       emit('jam gears', 'jam', belt, 'Seize the drive and pin grounded machines')
@@ -282,6 +364,16 @@ class SpellGraph {
     alias('lightning enemy', 'lightning')
     alias('call lightning', 'lightning')
 
+    for (const branch of ['fan', 'piston', 'magnet']) {
+      const node = this.select(branch)[0]
+      if (node?.shared) {
+        const source = this.normalize(
+          branch === 'fan' ? 'reverse fan' : branch === 'magnet' ? 'activate magnet' : 'slam piston'
+        )
+        for (const v of ['route power to ', 'power ', 'route '])
+          alias(this.normalize(v + branch), source)
+      }
+    }
     const incoming = this.select('orb')[0]?.payload
     if (incoming) {
       alias('reflect ' + incoming, 'reflect orb')
@@ -340,6 +432,10 @@ class SpellGraph {
         .trim()
       return this.normalize(aim[0], true) + ' at ' + target
     }
+    if (
+      /^shoot (?:the )?(?:assembly(?: line)?|printer|factory|replicator|hatch)$/i.test(str.trim())
+    )
+      return 'spark assembly'
     const tokens = str
       .replace(/^pick[ -]?up /i, 'take ')
       .replace(/^put down /i, 'drop ')
@@ -353,6 +449,8 @@ class SpellGraph {
     // Normalize common constructions without enumerating every possible noun.
     const normalized = tokens
       .join(' ')
+      .replace(/(?:assembly|production) line/g, 'assembly')
+      .replace(/^shut down /, 'clear ')
       .replace(/convey[oe]r belt/g, 'belt')
       .replace(/\b(?:scrap metal|metal scrap|scrap gear|steel gear)\b/g, 'scrap')
       .replace(/\b(?:oil|fuel) drum\b/g, 'drum')
@@ -375,6 +473,8 @@ class SpellGraph {
     if (/^(break|crack|smash|shatter|crush) shell$/.test(normalized)) return 'break shell'
     if (normalized === 'charge crystal') return 'spark crystal'
     const words = normalized.split(' ').map((w) => canonical.get(w) || w)
+    if (this.index.has('dynamo') && / (dynamo|generator|capacitor)$/.test(normalized))
+      words[words.length - 1] = 'dynamo'
     if (words.length > 1) {
       const last = words.length - 1
       const noun = this.localNoun(
@@ -478,6 +578,20 @@ class SpellGraph {
     return { message: 'Cannot ' + label + ' ' + name }
   }
   missingRequirement(base) {
+    if (base === 'weld scrap' && !this.select('wreck').length)
+      return 'Welding needs wreckage from a fallen machine'
+    if (base === 'close valve' && !this.select('piston').length)
+      return 'No working press to hold the pressure'
+    if (base.startsWith('hack') && !this.select('radio').length) return 'No live radio signal'
+    if (this.index.has('assembly') && !this.select('assembly').length && base.endsWith(' assembly'))
+      return 'Assembly already offline'
+    if (
+      this.index.has('shared') &&
+      !this.select('shared').length &&
+      / (fan|magnet|piston)$/.test(base)
+    )
+      return 'The shared fuse is spent'
+
     if (['oil', 'oil enemy', 'pour oil', 'pour barrel', 'pour drum'].includes(base)) {
       const containers = this.select('container')
       if (!containers.length) return 'No oil barrel here'
@@ -508,7 +622,28 @@ class SpellGraph {
   resolve(str) {
     const key = this.normalize(str)
     const [base, aim] = key.split(' at ')
-    const action = this.choices().get(base)
+    const options = this.choices()
+    const action = options.get(base)
+    if (aim && ['spark', 'throw', 'shoot'].includes(base)) {
+      if (this.localNoun(aim) === 'cable') return options.get('break cable')
+      if (['dynamo', 'generator'].includes(aim)) return options.get('spark dynamo')
+    }
+    if (
+      aim &&
+      this.localNoun(aim.replace(/^(assembly|production) line$/, 'assembly')) === 'assembly'
+    ) {
+      const hatch = options.get('break assembly')
+      if (!hatch) return
+      if (base === 'spark' || base === 'shoot' || (base === 'throw' && /^shoot /i.test(str)))
+        return hatch
+      if (
+        action?.verb === 'throw' &&
+        !action.mods.length &&
+        ['scrap', 'drum'].includes(action.target.noun)
+      )
+        return { ...action, verb: 'sabotage', phrase: key, source: hatch.target }
+      return
+    }
     if (!action || aim === undefined) return action
     return aimed(action, aim)
   }
@@ -570,7 +705,7 @@ function selectFoe(foes, aim) {
       case 'caster':
         return f.role === 'drone' || f.role === 'hex' || f.role === 'ghost' || f.boss
       case 'heart':
-        return (f.boss || f.role === 'king') && !f.guard
+        return f.boss && !f.guard
       case 'elder':
         return f.boss || f.role === 'king'
       case 'charging':

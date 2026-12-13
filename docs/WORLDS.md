@@ -18,17 +18,31 @@ Look past the fighting line. A moving part in the scenery can change where enemi
 
 | Room | What to notice | What to try later |
 | --- | --- | --- |
-| 16 · Assembly Line | Scrap rides the belt. The drone flies above it. | Move a charging boxer away or lock it in place. |
+| 16 · Conveyor Hall | Scrap rides the belt. The drone flies above it. | Move a charging boxer away or lock it in place. |
 | 17 · Iron Choir | A leak brings the drone down without spending the valve. | Recreate the landing under the press. |
 | 18 · Salvage Crane | Loose bolts jump up and fall. A lone boxer approaches slowly. | Save the magnet for two targets. |
 | 19 · Wind Tunnel | Ribbons point the way an orb travels. | Reverse the fan before the next shot. Boxers keep walking. |
 | 20 · Switchyard | Steam arcs toward a coil and wets a drone. | Spend the coil on wet metal, then use the valve and a battery on the next pair. |
 | 21 · Sorting Floor | A boxer and a drone approach at different heights. | Pull both under the press or leave the drone up and turn its shot around. |
-| 22 · Clockwork Crown | The king has a ward and stands among moving conductors. | Ground the flyers, bunch the line, then decide when to discharge. |
+| 22 · The Manifold | The valve and ram share a pressure gauge. | Seal the valve for a wider double-strength stroke, or vent it for time. |
+| 23 · The Last Fuse | Two cables meet at one fuse. | Send the shot back or arm the press for the heavier target. The other branch goes dark. |
+| 24 · The Boneyard | A bare floor gains a loose gear when the scout falls. | Throw the wreckage or weld it into a ward. |
+| 25 · Pirate Radio | A transmitter and a boxer pulse together. | Change sides once. Three lights count the ally’s remaining shots. |
+| 26 · The Replicator | A scanner builds another boxer even when the floor is clear. | Cut the shield cable or knock it out with scrap, then break the hatch. Finish the survivors. |
+| 27 · The Loading Dock | The crane rail ends at the printer. | A loaded crane destroys the hatch. An empty crane leaves the direct solution open. |
+| 28 · The Freight Elevator | Floor lamps advance as tools slide out of reach. | Retain cargo through three stops. The final fuse feeds the magnet or fan. |
+| 29 · The Night Shift | The radio, press and printer share the room. | Stop production early or let it supply wreckage and recruits first. |
+| 30 · Clockwork Crown | The rotor moves with his feet. The dynamo lights before a shot. | Trap the drive under the press and short the wet winding. Use the resulting scrap against the chassis. |
 
-Leave the opening demonstration free. Hold back the next group while the player studies the first one. Release it early when the player solves the encounter. A valid improvised solution always counts.
+Leave the opening demonstration free. Hold back the next group while the player studies the first one. Release it early when the player solves the encounter. A valid improvised solution always counts. The printer is the first persistent objective. It can produce one boxer every 16 beats, up to three live hostiles. Printed replacements yield no kill credit. Once production stops, the remaining machines still matter.
+
+The first six rooms teach single actions and positioning. Rooms 22–25 ask what a resource could become. Rooms 26–27 ask where a threat comes from. The elevator tests recall one floor at a time before Night Shift puts those decisions on the same clock. Keep each room’s `why` beside its controls and enemy pack in [campaign.js](../src/campaign.js).
 
 ## Reading the factory
+
+Arrows travel toward the receiving machine. A raised contact interrupts the path. Closing the valve bridges the gap, fills the gauge and widens the press. The same contact shows an unused fuse branch, a dry coil, a severed printer feed or a disabled royal system. Shape and direction carry the information even with motion reduced.
+
+The King’s 32 health includes two protected eight-point segments. The rotor controls movement and the dynamo fires shots. Disabling either exposes its segment and drops scrap. If the press misses, remove the ward and jam the rotor directly. If the valve and coil are spent, opening the onboard coolant supply and sparking the winding still works. Never require a consumable for the last solution.
 
 Keep decorative motion behind the working line. Reserve moving floor arrows for a usable or running drive. Each installed control carries a lit diamond while available and a dark socket with a dash once spent. The HUD counts ready controls without naming them. Typing a matching phrase frames the control or prop in brackets. Charging boxers draw in front of other machines, with directional chevrons so the player can still read the warning without color.
 

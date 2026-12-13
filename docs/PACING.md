@@ -51,7 +51,25 @@ For a rough first attempt at 45 WPM, allow 1.25 seconds to decide plus 12/45 sec
 
 ## Ironworks expansion
 
-The table above records the earlier campaign. The Crown is now wave 22. Waves 18–20 isolate the crane, fan and coil. Wave 21 combines the crane and press with a second route through the fan. See [world design](WORLDS.md) for the intended discoveries.
+The table above records the earlier campaign. The Crown is now wave 30. Waves 18–20 isolate the crane, fan and coil. Wave 21 combines the crane and press with a second route through the fan. See [world design](WORLDS.md) for the intended discoveries.
+
+### Second half of the Ironworks
+
+The intended curve is a breather after Sorting, a series of low-pressure experiments, then three increasingly demanding encounters. The opening time below is the first hit in a passive run. The two right columns count clears in six seeded trials per profile using `node scripts/pacing.js`. Each trial starts the room with full hearts. The bots know how to cut the shield cable and shut down the printer, so the numbers cannot measure whether a human notices the printer.
+
+| Room | First hit (s) | 45 WPM | 60 WPM |
+| --- | ---: | ---: | ---: |
+| 22 Manifold | 18.30 | 6 | 6 |
+| 23 Last Fuse | 11.52 | 6 | 6 |
+| 24 Boneyard | 18.90 | 6 | 6 |
+| 25 Pirate Radio | 19.02 | 6 | 6 |
+| 26 Replicator | 21.15 | 6 | 6 |
+| 27 Loading Dock | 18.42 | 6 | 6 |
+| 28 Freight Elevator | 6.28 | 6 | 6 |
+| 29 Night Shift | 6.28 | 3 | 6 |
+| 30 Clockwork Crown | 6.32 | 0 | 6 |
+
+Watch the first empty floor in 26. Does the player look up at the scanner or assume the wave is stuck? In 27, see whether they follow the rail before repeating the shutdown spell. On the elevator, watch for casts aimed at the previous floor. If players consistently miss the swap, adjust the arrival cue before slowing the monsters.
 
 ## Next playtest
 

@@ -1,6 +1,14 @@
 // The victim owns the sequence. No follow-up is scheduled on a dead target.
 // Hits share a damage budget, so a multi-hit spell still costs one cast.
 function strike(f, damage, color, recoil, heavy, volley = {}) {
+  if (f.rotor || f.dynamo) {
+    const protectedHp = 8 * (Number(f.rotor) + Number(f.dynamo))
+    damage = Math.min(damage, Math.max(0, f.hp - protectedHp - (f.flurry?.remaining || 0)))
+    if (!damage) {
+      float(f.x, -228, f.rotor ? 'Drive locked' : 'Dynamo live', gold)
+      return
+    }
+  }
   const floor = (f.max * (3 - f.act)) / 3
   if (f.boss && f.act < 3 && f.hp - (f.flurry?.remaining || 0) - damage <= floor) {
     damage = Math.max(0, f.hp - (f.flurry?.remaining || 0) - floor)
@@ -19,7 +27,7 @@ function strike(f, damage, color, recoil, heavy, volley = {}) {
     float(f.x, f.y - (f.boss ? 235 : 130), '−' + damage)
     if (f.hp <= 0) {
       fall(f)
-      kills++
+      if (!f.printed) kills++
       burst(f.x, f.y - 60, 50, '#c27aff', 480)
     }
     return
@@ -79,7 +87,7 @@ function connectStrike(f) {
   shove(f, h.recoil)
   if (f.hp <= 0) {
     fall(f, true)
-    kills++
+    if (!f.printed) kills++
     if (h.fireGroup && ++h.fireGroup.kills === 3) {
       float(Math.min(f.x, 1180), -295, 'Triple knockout!', gold)
       combo('Three for one', 'Defeat three enemies with one burst of fire')

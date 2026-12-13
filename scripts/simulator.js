@@ -144,9 +144,14 @@ function driver() {
   }
   const countResources = () =>
     [...graph.nodes.values()].filter(
-      (o) => (props.has(o.noun) && o.noun !== 'ash') || stages[level].controls?.includes(o.noun)
+      (o) => (props.has(o.noun) && o.noun !== 'ash') || progress.plant?.controls.includes(o.noun)
     ).length
-  const remainingHp = () => foes.concat(progress.reserve).reduce((sum, f) => sum + f.hp, 0)
+  // Printed reinforcements can never farm search score or count as a clear.
+  const remainingHp = () =>
+    foes
+      .concat(progress.reserve)
+      .reduce((sum, f) => sum + (f.printed ? 0 : f.hp), Number(!!progress.plant?.printing) * 4)
+  const cleared = () => !foes.length && !progress.reserve.length && !progress.plant?.printing
   function run(
     loop,
     {
@@ -270,7 +275,7 @@ function driver() {
       spent,
       initial,
       enemies: waves[wave - 1].length,
-      win: !foes.length,
+      win: cleared(),
       life,
       low,
       kills,
@@ -284,10 +289,18 @@ function driver() {
       ...(trace
         ? {
             events,
+            shielded: !!graph.select('cable').length,
+            printing: !!progress.plant?.printing,
+            produced: progress.plant?.produced,
+            floor: progress.plant?.floor,
+            scrap: graph.select('wreck').length,
+            protected: crystalWard,
             perks: startingPerks,
             held: graph.select('held')[0]?.noun,
             combos: [...journal.keys()],
             foes: foes.map((f) => ({
+              rotor: f.rotor,
+              dynamo: f.dynamo,
               act: f.act,
               eclipse: f.eclipse,
               hp: f.hp,
@@ -376,6 +389,7 @@ function driver() {
       input.value = pickup
       cast()
     }
+    if (progress.plant?.printing) shutdown(progress.plant, true)
     // Exercise the final kill, after any sequential entrances.
     foes = [progress.reserve.pop() ?? foes[0]]
     progress.reserve = []
@@ -604,7 +618,7 @@ function driver() {
         }
         child.damage = node.initial - remainingHp()
         child.kills = kills
-        child.win = !foes.length
+        child.win = cleared()
         child.life = life
         children.push(child)
       }

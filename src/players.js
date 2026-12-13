@@ -24,6 +24,9 @@ const regular = [
   ...basics,
 ]
 const practiced = [
+  'hack bot',
+  'close valve',
+  'weld scrap',
   'vent steam',
   'reverse belt',
   'activate magnet',
@@ -73,6 +76,15 @@ function botTarget(f) {
   )
 }
 function planTurn(player) {
+  if (progress.plant?.printing) {
+    if (graph.select('magnet').length && foes.some(botTarget))
+      return { intended: 'activate magnet', objective: true }
+    if (progress.plant.lift?.group.some((f) => f.magnetized)) return
+    return {
+      intended: graph.select('cable').length ? 'cut cable' : 'break assembly',
+      objective: true,
+    }
+  }
   if (heckle && botTarget(heckle.speaker)) {
     const { speaker, line, end } = heckle
     const key = 12 / player.wpm
@@ -94,10 +106,15 @@ function planTurn(player) {
   const intended = chooseSpell(player)
   if (!intended) return
   const action = graph.resolve(intended)
-  return { intended, incoming: orb && action?.target === orb ? orb : null, aim: action?.aim }
+  const part = ['rotor', 'coolant', 'dynamo'].includes(action?.target?.noun)
+    ? action.target.noun
+    : null
+  return { intended, part, incoming: orb && action?.target === orb ? orb : null, aim: action?.aim }
 }
 function stillRelevant(turn) {
+  if (turn.objective) return !!progress.plant?.printing
   if (turn.reply) return turn.reply === heckle && botTarget(turn.reply.speaker)
+  if (turn.part && !graph.select(turn.part).length) return false
   if (turn.incoming) return turn.incoming === orb
   if (turn.aim) {
     const target = selectFoe(foes, turn.aim)
@@ -106,12 +123,31 @@ function stillRelevant(turn) {
   return foes.some(botTarget)
 }
 function chooseSpell(player) {
+  const king = foes.find((f) => f.role === 'king' && botTarget(f))
+  if (king) {
+    if (king.dynamo && king.wet > 0)
+      return graph.select('coil').length ? 'charge coil' : 'zap dynamo'
+    if (
+      king.dynamo &&
+      (!graph.select('valve').length || !player.vocabulary.includes('vent steam')) &&
+      graph.select('coolant').length
+    )
+      return 'vent coolant'
+    if (
+      king.rotor &&
+      !king.guard &&
+      (!graph.select('piston').length || !player.vocabulary.includes('slam piston')) &&
+      !progress.plant.press
+    )
+      return 'jam rotor'
+  }
   const options = graph.choices()
   return player.vocabulary.find((word) => {
     if (progress.sparks < 1) {
       const action = graph.resolve(word)
       if (action && usesSpark(action)) return false
     }
+    if (word === 'weld scrap' && (crystalWard || life > 2)) return false
     if (word === 'absorb' && life === 5) return false
     if (word === 'zap heart') return !!selectFoe(foes, 'heart')
     if (word === 'feed mole' && !selectFoe(foes, 'mole')) return false

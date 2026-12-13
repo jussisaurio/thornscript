@@ -211,7 +211,7 @@ function driveWorks(id, g, beat, color, p) {
   ctx.restore()
   ctx.save()
   ctx.translate(-pan, 0)
-  const controls = stages[level].controls || []
+  const controls = p?.controls || []
   ctx.save()
   ctx.translate(pan * 0.35, 0)
   factoryBand(g, beat, id, controls)
@@ -226,27 +226,37 @@ function driveWorks(id, g, beat, color, p) {
   depth.addColorStop(1, '#10182b94')
   ctx.fillStyle = depth
   ctx.fillRect(-160, -12, 1760, g + 16)
-  if (p) overheadWorks(p, g, beat, controls)
+  if (p) {
+    drawPlant(p, g, beat)
+    overheadWorks(p, g, beat, controls)
+  }
   if (p ? controls.includes('piston') : id !== 4) {
     const press = p?.press
     const { x, bottom, t } = pressPose(press, g, beat)
+    const reach = press?.boosted ? 230 : 150
     if (t > 0 && t < 1) {
       ctx.fillStyle = '#ff751b33'
-      ctx.fillRect(x - 150, bottom, 300, g - bottom)
+      ctx.fillRect(x - reach, bottom, reach * 2, g - bottom)
       ctx.fillStyle = '#ffb846'
-      ctx.fillRect(x - 150, g - 7, 300, 7)
+      ctx.fillRect(x - reach, g - 7, reach * 2, 7)
     }
-    const live = graph.select('piston').length > 0
+    const live = p?.armed || graph.select('piston').length > 0
     ctx.save()
     if (!live && !press) ctx.globalAlpha = 0.32
-    hydraulic(x, bottom, 280, color, live || !!press)
+    const full = press?.boosted || p?.pressurized
+    hydraulic(x, bottom, full ? 430 : 280, full ? gold : color, live || !!press)
+    if (full) {
+      for (const side of [-1, 1])
+        for (let i = 0; i < 3; i++) hub(x + side * (64 + 34 * i), bottom - 36, 10, gold)
+      glow(x, bottom - 12, 80, gold)
+    }
     ctx.restore()
     if (p) powerSocket('piston', x, bottom - 36)
   }
   if (p ? controls.includes('valve') : id !== 4) {
     // Steam main and red handwheel.
     ctx.save()
-    if (!graph.select('valve').length && !p?.steam) ctx.globalAlpha = 0.32
+    if (!graph.select('valve').length && !p?.steam && !p?.pressurized) ctx.globalAlpha = 0.32
     alloy(-105, g - 104, 540, 29, false, true)
     alloy(426, g - 104, 28, 106, true, true)
     hub(440, g - 90, 23, '#8d562b')
@@ -255,7 +265,7 @@ function driveWorks(id, g, beat, color, p) {
     alloy(262, g - 192, 55, 26)
     ctx.save()
     ctx.translate(290, g - 94)
-    ctx.rotate((p?.steam || 0) * 3)
+    ctx.rotate(p?.pressurized ? Math.min(1, (p.age - p.sealedAt) * 4) * 2 : (p?.steam || 0) * 3)
     ctx.strokeStyle = '#451628'
     ctx.lineWidth = 14
     ctx.beginPath()
@@ -271,8 +281,17 @@ function driveWorks(id, g, beat, color, p) {
     }
     hub(0, 0, 12, '#ffc177')
     ctx.restore()
+    if (p?.pressurized) {
+      alloy(254, g - 211, 72, 18, false, true)
+      hub(290, g - 202, 9, gold)
+    }
     if (!p || graph.select('valve').length) {
-      steamJet(290, g - 194, reduceFactoryMotion?.matches ? 0.5 : time, 0.5)
+      steamJet(
+        290,
+        g - 194,
+        reduceFactoryMotion?.matches ? 0.5 : time,
+        stages[level].hydraulic ? 0.82 : 0.5
+      )
       glow(290, g - 94, 17, gold)
     }
     ctx.restore()
@@ -365,7 +384,7 @@ function underPress(f, w, press) {
   if (press.t < 0.8 || press.retract > 0.45 || !(f.pressed || onBelt(f))) return
   const g = H * 0.724
   const { x, bottom } = pressPose(press, g, beatAt(musicTime))
-  if (Math.abs(x - f.x) > 150) return
+  if (Math.abs(x - f.x) > (press.boosted ? 230 : 150)) return
   const ratio = Math.min(1, (g - bottom) / (w * 1.08 + Math.max(0, -f.y)))
   ctx.translate(f.x, 0)
   ctx.scale(1 + 0.2 * (1 - ratio), ratio)
@@ -438,7 +457,7 @@ function liveWire(x, y, u, v) {
   ctx.beginPath()
   ctx.moveTo(x, y)
   for (let i = 1; i < 14; i++) {
-    const j = 13 * Math.sin(time * 38 + i * 12.7 + i * i)
+    const j = reduceFactoryMotion?.matches ? 0 : 13 * Math.sin(time * 38 + i * 12.7 + i * i)
     ctx.lineTo(x + ((u - x) * i) / 14 + j, y + ((v - y) * i) / 14 - j)
   }
   ctx.lineTo(u, v)
@@ -561,7 +580,8 @@ function overheadWorks(p, g, beat, controls) {
     ctx.save()
     const y = g * 0.41 + (p.lift ? 28 * Math.sin(p.lift.t * Math.PI) : 0)
     if (!active) ctx.globalAlpha = 0.32
-    ctx.translate(725, y)
+    const trolley = p.lift?.x ?? 725
+    ctx.translate(trolley, y)
     alloy(-16, -g, 32, g - 52, true)
     alloy(-44, -96, 88, 36, false, true)
     ctx.beginPath()
@@ -591,10 +611,9 @@ function overheadWorks(p, g, beat, controls) {
       }
     }
     ctx.restore()
-    powerSocket('magnet', 725, y - 66)
+    powerSocket('magnet', trolley, y - 66)
     if (p.lift)
-      for (const f of p.lift.group)
-        if (f.magnetized) liveWire(725, g * 0.41 + 52, f.x, g + f.y - 70)
+      for (const f of p.lift.group) if (f.magnetized) liveWire(trolley, y + 52, f.x, g + f.y - 70)
   }
   if (controls.includes('coil')) {
     const y = g * 0.46,
@@ -606,6 +625,11 @@ function overheadWorks(p, g, beat, controls) {
     hub(640, y, 39, active ? cyan : '#41536a')
     if (active) {
       glow(640, y, reduceFactoryMotion?.matches ? 70 : 70 + 10 * Math.sin(beat * 6), cyan)
+      if (!p.arc) {
+        const conductor = foes.find((f) => onLine(f) && f.wet > 0)
+        if (conductor) flow(640, y + 42, conductor.x, g + conductor.y - 110, cyan, beat)
+        else if (lit('coil')) breaker(640, y + 64, false, true)
+      }
       if (p.arc) for (const [x, v] of p.arcs) liveWire(640, y, x, g + v)
       else if (p.steam > 0 && beat % 1 < 0.45) liveWire(640, y, 290, g - 194)
       else if (!reduceFactoryMotion?.matches && beat % 4 < 0.25) liveWire(640, y, 570, y - 119)
@@ -719,5 +743,352 @@ function factoryBand(g, beat, id, controls) {
   ctx.translate(center, rail + 8)
   ctx.scale(size, size)
   for (let i = 0; i < (crown ? 3 : 2); i++) springGauge(82 * i, 0, b - i * 0.16, light)
+  ctx.restore()
+}
+
+// Let a player follow a physical connection before spending either endpoint.
+function drawPlant(p, g, beat) {
+  const stage = stages[level]
+  const reduced = reduceFactoryMotion?.matches
+  const pulse = reduced ? 0.5 : 0.5 + 0.5 * Math.cos(beat * Math.PI * 2)
+  ctx.save()
+  if (stage.floors) {
+    const t = p.ascent || 0
+    const scroll = reduced ? 0 : (1 - Math.cos(t * Math.PI)) * 360
+    for (const x of [70, 1370]) {
+      alloy(x - 24, -5, 48, g + 5, true)
+      for (let y = (scroll % 120) - 120; y < g; y += 120) {
+        alloy(x - 31, y, 62, 25, false, true)
+        hub(x, y + 12, 9, '#432742')
+      }
+    }
+    for (let i = 0; i < 3; i++) {
+      const y = g * 0.54 - 52 * i
+      hub(1298, y, 21, p.floor === i ? gold : '#37415d')
+      if (i === p.floor) glow(1298, y, 40, gold)
+    }
+    if (t) {
+      ctx.fillStyle = '#061428ac'
+      ctx.fillRect(100, 0, 1240, g)
+      for (let i = -1; i < 4; i++) alloy(95, i * 240 + (scroll % 240), 1250, 24)
+      ctx.fillStyle = gold
+      ctx.font = 'bold 80px monospace'
+      ctx.textAlign = 'center'
+      ctx.fillText('▲  0' + (p.floor + 2), 720, g * 0.57)
+    }
+  }
+  if (stage.hydraulic) {
+    const y = g * 0.32,
+      live = graph.select('piston').length
+    ctx.save()
+    if (!live) ctx.globalAlpha = 0.36
+    alloy(282, y, 23, g - y - 110, true, true)
+    alloy(282, y, 688, 22, false, true)
+    const feeding = graph.select('valve').length
+    const charge = p.pressurized ? (reduced ? 1 : Math.min(1, (p.age - p.sealedAt) * 1.8)) : 0
+    const pressure = p.pressurized ? charge : feeding ? 0.1 + 0.12 * pulse : 0
+    if (live) {
+      const cy = y + 11
+      if (feeding || p.pressurized) flow(294, g - 205, 294, cy, cyan, beat)
+      if (feeding) steamJet(509, cy - 10, reduced ? 0.3 : time, 0.49)
+      flow(294, cy, 484, cy, feeding || p.pressurized ? cyan : null, beat)
+      flow(534, cy, 868, cy, null, beat)
+      if (charge) flow(534, cy, 534 + 334 * charge, cy, gold, beat)
+      breaker(509, cy, p.pressurized, feeding)
+      if (charge) glow(720, cy, 86 * charge, gold)
+    }
+    hub(720, y + 10, 52, '#172839')
+    ctx.translate(720, y + 10)
+    for (let i = 0; i <= 12; i++) {
+      ctx.save()
+      ctx.rotate((i / 12 - 0.5) * Math.PI * 1.35)
+      ctx.fillStyle = i > 8 ? '#ff7850' : cyan
+      ctx.fillRect(-2, -36, 4, 10)
+      ctx.restore()
+    }
+    ctx.rotate((pressure - 0.5) * Math.PI * 1.35)
+    ctx.fillStyle = gold
+    ctx.fillRect(-3, -31, 6, 34)
+    hub(0, 0, 9, gold)
+    ctx.restore()
+  }
+  if (p.shared) {
+    const y = g * 0.28,
+      junction = p.controls.includes('magnet') ? 570 : 690
+    for (const [name, x] of [
+      ['fan', 420],
+      p.controls.includes('magnet') ? ['magnet', 725] : ['piston', 965],
+    ]) {
+      const on = p.branch === name
+      ctx.beginPath()
+      ctx.moveTo(junction, y)
+      ctx.lineTo(x, y)
+      ctx.lineTo(x, g * 0.48)
+      ctx.lineWidth = 15
+      ctx.strokeStyle = '#080d1a'
+      ctx.stroke()
+      ctx.lineWidth = 5
+      ctx.strokeStyle = on ? cyan : '#46455c'
+      ctx.stroke()
+      flow(junction, y, x, y, on ? gold : p.branch ? null : cyan, beat)
+      if (p.branch && !on) breaker((junction + x) / 2, y, false, false)
+    }
+    ctx.save()
+    ctx.translate(junction - 690, 0)
+    alloy(625, y - 22, 130, 44)
+    ctx.fillStyle = '#0c1527'
+    ctx.fillRect(640, y - 15, 100, 30)
+    ctx.fillStyle = p.branch ? '#804b39' : gold
+    for (const x of [643, 704]) ctx.fillRect(x, y - 4, 33, 8)
+    if (!p.branch) {
+      ctx.fillRect(670, y - 4, 40, 8)
+      glow(690, y, 46, gold)
+    }
+    ctx.restore()
+  }
+  if (stage.salvage) {
+    ctx.save()
+    ctx.globalAlpha = 0.48
+    for (let i = 0; i < 19; i++) {
+      const x = 300 + i * 58
+      cog(x, g - 29 - 24 * Math.sin(i * 15), 32 + ((i * 7) % 29), i, '#9b7952', 10)
+    }
+    ctx.restore()
+  }
+  if (p.controls.includes('assembly')) drawReplicator(p, g, beat)
+  if (p.controls.includes('radio')) {
+    const y = g * 0.43,
+      f = hackTarget(),
+      live = graph.select('radio').length
+    ctx.save()
+    if (!live) ctx.globalAlpha = 0.3
+    alloy(522, 0, 26, y, true)
+    alloy(489, y - 47, 92, 68, false, true)
+    for (const side of [-1, 1]) {
+      hub(535 + side * 35, y - 30, 6, gold)
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath()
+        const a = side === 1 ? 0 : Math.PI
+        ctx.arc(535, y, 65 + i * 20, a - 0.66, a + 0.66)
+        ctx.strokeStyle = cyan
+        ctx.lineWidth = 4
+        ctx.globalAlpha = live ? 0.38 + 0.6 * (reduced ? 0.6 : 1 - ((beat - i / 3 + 10) % 1)) : 0.1
+        ctx.stroke()
+      }
+    }
+    ctx.restore()
+    powerSocket('radio', 535, y)
+    if (f && live) {
+      const fy = g + f.y - (f.role === 'bot' ? 165 : 126)
+      if (selected.has(graph.select('radio')[0])) flow(535, y + 24, f.x, fy, cyan, beat)
+      for (const [x, v] of [
+        [535, y - 31],
+        [f.x, fy],
+      ]) {
+        glow(x, v, 20 + pulse * 18, cyan)
+        hub(x, v, 6 + pulse * 4, cyan)
+      }
+    }
+  }
+  if (p.ally) {
+    const a = p.ally,
+      y = g - (a.role === 'bot' ? 0 : 112)
+    glow(a.x, y - 65, 114, cyan)
+    ctx.save()
+    ctx.translate(a.x, y)
+    ctx.scale(-1, 1)
+    drawMachine(a.role, 0, 0, 138, beat * 3)
+    ctx.restore()
+    for (let i = 0; i < a.rounds; i++) hub(a.x - 20 + i * 20, y - 145, 8, cyan)
+    if (a.flash) liveWire(a.x + 50, y - 66, a.aim[0], g + a.aim[1])
+  }
+  ctx.restore()
+}
+function drawReplicator(p, g, beat) {
+  const y = Math.max(182, g - 324)
+  if (p.controls.includes('magnet')) {
+    alloy(685, 115, 571, 26, false, true)
+    if (p.printing && (graph.select('magnet').length || p.lift))
+      flow(740, 128, 1120, 128, gold, beat)
+    else for (let i = 0; i < 7; i++) hub(740 + i * 80, 128, 7, '#728498')
+  }
+  ctx.save()
+  ctx.translate(1210, y)
+  if (!p.printing) ctx.globalAlpha = 0.34
+  alloy(-102, -g, 204, g - 92, true)
+  alloy(-119, -99, 238, 140)
+  ctx.fillStyle = '#090d1e'
+  ctx.fillRect(-102, -86, 204, 120)
+  for (const s of [-1, 1]) {
+    cog(
+      s * 76,
+      -60,
+      32,
+      reduceFactoryMotion?.matches || !p.printing ? 0 : s * beat * 1.57,
+      '#ffb444',
+      11
+    )
+    alloy(s * 110 - 16, -53, 32, 105, true, true)
+  }
+  if (p.printing) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(-88, -68, 176, 109)
+    ctx.clip()
+    glow(0, -6, 100, '#f47339')
+    drawMachine('bot', 0, 54, 132, 0)
+    ctx.fillStyle = '#111828'
+    ctx.fillRect(-90, -65, 180, 105 * (1 - p.cycle))
+    ctx.fillStyle = gold
+    ctx.fillRect(-90, 38 - 105 * p.cycle, 180, 4)
+    ctx.restore()
+  }
+  alloy(-113, 30, 226, 21, false, true)
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = p.printing && i < p.cycle * 8 ? gold : '#151c2d'
+    ctx.fillRect(-101 + i * 26, 35, 18, 11)
+  }
+  ctx.restore()
+  const shield = graph.select('cable').length > 0
+  if (p.printing) {
+    const cy = y + 74
+    flow(1044, cy + 96, 1044, cy, shield ? cyan : null, beat)
+    flow(1044, cy, 1210, cy, shield ? cyan : null, beat)
+    powerSocket('cable', 1044, cy)
+    if (shield) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.roundRect(1082, y - 108, 256, 166, 35)
+      ctx.fillStyle = p.blocked > 0 ? '#62eaff55' : '#269cfd26'
+      ctx.fill()
+      ctx.strokeStyle = cyan
+      ctx.lineWidth = p.blocked > 0 ? 8 : 4
+      ctx.stroke()
+      ctx.clip()
+      ctx.strokeStyle = '#7edaff66'
+      ctx.lineWidth = 2
+      for (let i = 0; i < 10; i++) {
+        ctx.beginPath()
+        ctx.moveTo(1030 + i * 41, y + 60)
+        ctx.lineTo(1120 + i * 41, y - 110)
+        ctx.stroke()
+      }
+      ctx.restore()
+    } else breaker(1125, cy, false, false)
+  }
+  if (shield) {
+    ctx.save()
+    ctx.translate(1210, y - 87)
+    hub(0, 0, 23, '#0c2542')
+    ctx.strokeStyle = cyan
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    ctx.arc(0, -3, 8, Math.PI, 2 * Math.PI)
+    ctx.stroke()
+    ctx.fillStyle = cyan
+    ctx.fillRect(-11, -3, 22, 14)
+    if (selected.has(graph.select('assembly')[0])) focusBrackets(27, 25)
+    ctx.restore()
+  } else powerSocket('assembly', 1210, y - 87)
+  if (p.projectile) {
+    const { x, y: start, noun, t } = p.projectile
+    factoryProp(
+      noun,
+      x + (1210 - x) * t,
+      (g + start) * (1 - t) + (y + 42) * t - 440 * t * (1 - t),
+      90,
+      t * 8
+    )
+  }
+}
+
+// Direction survives reduced motion. A diagonal contact leaves a visible gap.
+function flow(x, y, u, v, ink, beat) {
+  const length = Math.hypot(u - x, v - y)
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.rotate(Math.atan2(v - y, u - x))
+  ctx.fillStyle = '#071322'
+  ctx.fillRect(0, -8, length, 16)
+  ctx.fillStyle = ink || '#47536a'
+  ctx.fillRect(0, -2, length, 4)
+  if (ink) {
+    const phase = reduceFactoryMotion?.matches ? 0.5 : beat % 1
+    ctx.strokeStyle = ink
+    ctx.lineWidth = 4
+    for (let i = phase * 52; i < length - 9; i += 52) {
+      ctx.beginPath()
+      ctx.moveTo(i, -7)
+      ctx.lineTo(i + 8, 0)
+      ctx.lineTo(i, 7)
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
+}
+function breaker(x, y, closed, live) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.fillStyle = '#101829'
+  ctx.fillRect(-28, -13, 56, 26)
+  ctx.beginPath()
+  ctx.moveTo(-20, 0)
+  ctx.lineTo(closed ? 20 : 11, closed ? 0 : -26)
+  ctx.lineWidth = 7
+  ctx.strokeStyle = closed ? gold : live ? '#ff8b57' : '#8694a8'
+  ctx.stroke()
+  hub(-20, 0, 9, closed ? gold : live ? cyan : '#8594af')
+  hub(20, 0, 9, closed ? gold : '#8594af')
+  ctx.restore()
+}
+function drawKingWorks(f) {
+  const beat = beatAt(musicTime),
+    stopped = reduceFactoryMotion?.matches
+  ctx.save()
+  ctx.translate(f.x, f.y)
+  const wet = f.wet > 0
+  // The drive and winding occupy different corners of the silhouette.
+  hub(-66, -68, 38, '#142339')
+  if (f.rotor) {
+    cog(-66, -68, 34, stopped ? 0 : f.stride * 0.45, gold, 12)
+    if (selected.has(graph.select('rotor')[0])) {
+      ctx.save()
+      ctx.translate(-66, -68)
+      focusBrackets(39, 39)
+      ctx.restore()
+    }
+  } else breaker(-66, -68, false, false)
+  if (f.dynamo) {
+    alloy(37, -176, 52, 54)
+    for (let i = 0; i < 4; i++) alloy(33, -174 + i * 12, 60, 9, false, true)
+    hub(62, -150, 22, wet ? cyan : '#ff8055')
+    if (!orb && orbTimer < 1.6) glow(62, -150, 54, '#ff453d')
+    if (wet) liveWire(40, -168, 88, -132)
+    if (f.leaking || graph.select('coolant').length) {
+      alloy(12, -198, 19, 51, true)
+      ctx.fillStyle = wet ? '#89ffff' : '#38baff'
+      ctx.fillRect(16, -192, 11, wet ? 8 : 40)
+      if (wet)
+        for (let i = 0; i < 3; i++)
+          hub(20, -145 + (((stopped ? 0 : beat * 28) + i * 14) % 42), 4, cyan)
+    }
+    if (['coolant', 'dynamo'].some((n) => selected.has(graph.select(n)[0]))) {
+      ctx.save()
+      ctx.translate(52, -153)
+      focusBrackets(47, 44)
+      ctx.restore()
+    }
+  } else breaker(62, -150, false, false)
+  ctx.restore()
+}
+function drawArmor(f, x, y) {
+  ctx.save()
+  ctx.translate(x, y)
+  // Two armored segments sit directly on the protected part of the health bar.
+  for (let i = 0; i < Number(f.rotor) + Number(f.dynamo); i++) {
+    const x = -43 + i * 21.5
+    alloy(x, -4, 21, 15, false, f.rotor && i === 0)
+    hub(x + 10, 3, 5, f.rotor && i === 0 ? gold : cyan)
+  }
   ctx.restore()
 }

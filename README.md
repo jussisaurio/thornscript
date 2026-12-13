@@ -49,11 +49,23 @@ Read the [world design notes](docs/WORLDS.md) for what each world teaches and ho
 
 ## The Ironworks
 
-After the Elder falls, the factory gates open and your hearts refill. [Practice World II](http://127.0.0.1:4182/?wave=ironworks) to start on the assembly line. Scrap gears, oil drums and gas burners replace the forest props. Try `throw scrap at shield` or `ignite drum`. You can still use familiar names like `rock` and `barrel`. Steam grounds drones. Weather stays outdoors. Drain a battery for a ward or overload it around wet machinery. Hits land on eighths with straight sixteenth-note rolls.
+After the Elder falls, the factory gates open and your hearts refill. [Practice World II](http://127.0.0.1:4182/?wave=ironworks) to start in the Conveyor Hall. Scrap gears, oil drums and gas burners replace the forest props. Try `throw scrap at shield` or `ignite drum`. You can still use familiar names like `rock` and `barrel`. Steam grounds drones. Weather stays outdoors. Drain a battery for a ward or overload it around wet machinery. Hits land on eighths with straight sixteenth-note rolls.
 
-Each control works once per encounter. On the assembly line, `reverse belt` sweeps grounded machines into a cluster at the rear stop. Alternatively, `jam gears` locks them in place. In [the foundry](http://127.0.0.1:4182/?wave=choir), `vent steam` brings drones down and `slam piston` crushes the nearest grounded group. [The Clockwork Crown](http://127.0.0.1:4182/?wave=crown) puts both lines together. Catch the king under the press to crack its ward.
+Each control works once per encounter. In the Conveyor Hall, `reverse belt` sweeps grounded machines into a cluster at the rear stop. Alternatively, `jam gears` locks them in place. In [the foundry](http://127.0.0.1:4182/?wave=choir), `vent steam` brings drones down and `slam piston` crushes the nearest grounded group. [The Clockwork Crown](http://127.0.0.1:4182/?wave=crown) puts both lines together. Catch the King under the press to seize his drive, then run current through his wet dynamo. If the room is spent, strip his ward and try `jam rotor`, `open coolant` and `zap dynamo`.
 
 Before the Crown, watch loose bolts under [the crane](http://127.0.0.1:4182/?wave=gantry), ribbons in [the tunnel](http://127.0.0.1:4182/?wave=draft) and a pressure leak in [the switchyard](http://127.0.0.1:4182/?wave=relay). [The sorting floor](http://127.0.0.1:4182/?wave=sorting) puts the crane next to a working press.
+
+[Start the second half of the Ironworks](http://127.0.0.1:4182/?wave=pressure) or [watch a 90 WPM run](http://127.0.0.1:4182/?wave=pressure&bot=90). Follow the pipes and wires. On production floors, the wave ends when the assembly is offline and the last hostile machine falls.
+
+<details>
+<summary>New factory commands and practice rooms</summary>
+
+- In [the Manifold](http://127.0.0.1:4182/?wave=pressure), try `close valve` followed by `slam piston`. At [the Last Fuse](http://127.0.0.1:4182/?wave=split), choose `route power to fan` or `power press`.
+- In [the Boneyard](http://127.0.0.1:4182/?wave=yard), `weld scrap` makes a ward from a fallen robot. In [Pirate Radio](http://127.0.0.1:4182/?wave=pirate), `hack bot` gets you three friendly shots.
+- At [the Replicator](http://127.0.0.1:4182/?wave=assembly), `cut cable` or `throw scrap at printer` drops the shield. Follow with `break assembly` to stop production. On [the Loading Dock](http://127.0.0.1:4182/?wave=dock), `lift crane` sends the load into the hatch.
+- Ride [the Freight Elevator](http://127.0.0.1:4182/?wave=freight) through three control sets. On [the Night Shift](http://127.0.0.1:4182/?wave=overtime) the printer supplies fresh allies and spare parts as long as you can handle the extra enemies.
+
+</details>
 
 ## Development
 
@@ -64,7 +76,7 @@ node --test
 node scripts/balance.js --wave=7 --replay="rain,volt" --guard
 ```
 
-The [balance simulator](docs/BALANCE.md) also searches for short, repeatable strategies across all 22 waves. It runs the browser's combat code with a simulated typing clock.
+The [balance simulator](docs/BALANCE.md) also searches for short, repeatable strategies across all 30 waves. It runs the browser's combat code with a simulated typing clock.
 
 | Files                                                                       | What to change                                        |
 | --------------------------------------------------------------------------- | ----------------------------------------------------- |

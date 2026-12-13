@@ -10,6 +10,7 @@ test('spectating is opt-in and types one character at a time around pauses', () 
     window: { location: { search: '?bot=60' } },
     document: {},
     panel: {},
+    progress: {},
     phase: 'playing',
     life: 5,
     camera: 0,

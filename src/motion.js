@@ -234,6 +234,14 @@ function shove(f, amount) {
   f.flash = 0.22
 }
 function fall(f, launch = false) {
+  if (stages[level].salvage && machineSize[f.role]) {
+    graph.add('scrap', Math.min(1100, Math.max(350, f.x)), {
+      wreck: true,
+      falling: true,
+      lift: 140,
+    })
+    burst(f.x, -80, 24, cyan)
+  }
   if (f.boss) {
     progress.finale = {
       x: f.x,
@@ -259,6 +267,7 @@ function moveFoe(f, dt) {
   if (f.recoil > 1) {
     const shift = f.recoil * (1 - Math.exp(-dt * 7))
     f.x += shift
+    if (f.role === 'king') f.x = Math.min(1270, f.x)
     f.recoil -= shift
   }
   if (['drone', 'moth', 'ghost', 'griffin'].includes(f.role)) return
@@ -363,8 +372,10 @@ function drawFoe(f, w) {
   if (f.flash > 0.13) ctx.filter = 'brightness(210%)'
   else if (f.slow > 0) ctx.filter = 'grayscale(70%)'
   if (f.role === 'oak') drawOak(x, y, w, f.stride)
-  else if (machineSize[f.role]) drawMachine(f.role, x, y, w, f.stride)
-  else if (visitors[f.role]) drawVisitor(f.role, x, y, w, f.stride)
+  else if (machineSize[f.role]) {
+    drawMachine(f.role, x, y, w, f.stride)
+    if (f.role === 'king') drawKingWorks(f)
+  } else if (visitors[f.role]) drawVisitor(f.role, x, y, w, f.stride)
   else if (species[f.role]) drawSpecies(f, x, y, w)
   else pose(key, frame, x, y, w)
   ctx.restore()

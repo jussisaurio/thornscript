@@ -1,4 +1,17 @@
 const lexicon = {
+  cut: 'slice disconnect unplug snip',
+  cable: 'cord wire wiring linefeed lead feeder conduit cables wires supply',
+  rotor: 'flywheel transmission drivetrain drive motor axle clutch',
+  coolant: 'cooling radiator hose coolant tank reservoir',
+  assembly: 'assembler printer spawner replicator line hatch production factory',
+  radio: 'antenna transmitter console tower signal',
+  hack: 'reprogram hijack convert recruit override corrupt bewitch',
+  close: 'seal shut tighten',
+  weld: 'forge recycle smelt craft repair',
+  route: 'reroute divert switch',
+  power: 'current',
+  kill: 'disable shutdown deactivate',
+
   magnet: 'magnets electromagnet crane gantry magnetic',
   fan: 'fans turbine blower extractor ventilator propeller',
   coil: 'coils relay tesla transformer dynamo generator capacitor',

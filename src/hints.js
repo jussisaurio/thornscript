@@ -1,5 +1,23 @@
 // Each clue offers one word in context. Keep the command itself for the player.
 const clues = {
+  pressure: [
+    'The *valve* is bleeding pressure before it reaches the press.',
+    'Can you *close* the escape route?',
+  ],
+  split: ['One fuse. Where should the *power* go?', 'Try to *route* it to a machine.'],
+  weld: ['Wreckage is still *scrap*.', 'Could you *weld* yourself some armor?'],
+  hack: ['The *radio* blinks in time with a machine.', 'Try to *hack* its signal.'],
+  cable: ['A live *cable* feeds the blue shield.', 'Can you *cut* its power?'],
+  assembly: ['The *assembly* is exposed.', 'You can *break* the printer now.'],
+  boosted: ['The needle is pinned. The *piston* is ready.'],
+  rotor: ['The *rotor* turns with his feet.', 'A heavy press could *jam* that drive.'],
+  dynamo: [
+    'The *dynamo* sparks before each shot.',
+    'A leak in the *coolant* tank could wet the winding.',
+  ],
+  grounded: ['Water bridges the gap. A *spark* could short the dynamo.'],
+  haul: ['The *crane* rail ends above the hatch.'],
+
   magnet: ['Loose metal jumps toward the *magnet*.', 'Try to *activate* the crane.'],
   fan: ['The *fan* blows straight at you.', 'Can you *reverse* the airflow?'],
   coil: ['A wet wire arcs to the *coil*.', 'Try to *charge* the winding.'],
@@ -12,7 +30,7 @@ const clues = {
   drone: ['A *drone* fires from above the belt.'],
   machine: ['Try to *take* a power cell.'],
   battery: ['Wet circuitry hates an *overload*.', 'You could *drain* that cell for protection.'],
-  king: ['Break the ward to expose the clockwork *core*.'],
+  king: ['Two machines power the *king*’s armor.'],
   pocket: [
     'You can *take* one thing into the next room.',
     'Hands full? *Drop* something to set it down.',
@@ -202,7 +220,15 @@ const crossingTips = [
   'A ribbon snaps in the draft.',
   'Something hums behind the pipes.',
   'Two production lines meet here.',
-  'Even a clockwork king has a heart.',
+  'A needle jumps as the pipe seals.',
+  'Two cables run to a single fuse.',
+  'Nothing goes to waste down here.',
+  'Someone is broadcasting on this frequency.',
+  'They keep coming from the same hatch.',
+  'Follow the rail to its end.',
+  'Three floors to go.',
+  'The night crew works without a break.',
+  'One motor marches. One winding sings.',
 ]
 const learned = new Set(),
   shown = new Set()
@@ -228,6 +254,18 @@ function sceneClues() {
   )
     keys.unshift('cluster')
   if (gusting()) keys.unshift('gusts')
+  if (graph.select('wreck').length) keys.unshift('weld')
+  if (graph.select('radio').length) keys.unshift('hack')
+  if (graph.select('valve')[0]?.hydraulic && graph.select('piston').length) keys.unshift('pressure')
+  if (progress.plant?.pressurized) keys.unshift('boosted')
+  const king = foes.find((f) => f.role === 'king' && f.x <= 1450)
+  if (king?.rotor) keys.unshift('rotor')
+  if (king?.dynamo) keys.unshift(king.wet > 0 ? 'grounded' : 'dynamo')
+  if (graph.select('shared').length) keys.unshift('split')
+  if (progress.plant?.printing) {
+    keys.unshift(graph.select('cable').length ? 'cable' : 'assembly')
+    if (graph.select('magnet').length) keys.unshift('haul')
+  }
   return keys
 }
 function clueText(text) {
@@ -245,6 +283,11 @@ function updateClue() {
     progress.opening?.active &&
     progress.opening.age < 3 &&
     [
+      'pressure',
+      'split',
+      'pirate',
+      'assembly',
+      'dock',
       'gantry',
       'relay',
       'draft',

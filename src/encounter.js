@@ -50,7 +50,10 @@ function hurtPlayer() {
     if (life === 1 && progress.perks.has('encore') && !progress.rescued.has(world)) {
       progress.rescued.add(world)
       float(178, -214, 'Encore!', gold)
-    } else life--
+    } else {
+      life--
+      if (life === 1 && typeof reactTo === 'function') reactTo('lastLife')
+    }
   }
   hurt = 0.45
   shake = 12
@@ -144,7 +147,11 @@ function advanceThreats(dt) {
       !f.frozen &&
       !f.magnetized &&
       !(f.clamped > 0) &&
-      (f.boss || (f.role === 'drone' && f.wet <= 0) || f.role === 'ghost' || f.role === 'hex') &&
+      (f.dynamo ||
+        f.boss ||
+        (f.role === 'drone' && f.wet <= 0) ||
+        f.role === 'ghost' ||
+        f.role === 'hex') &&
       f.x < 1430
   )
   if (orb) {
@@ -154,7 +161,8 @@ function advanceThreats(dt) {
       orb.age = orb.duration * orb.t
       const t = orb.t
       orb.y = orb.startY + (-88 - orb.startY) * t - 520 * t * (1 - t)
-    } else orb.y = -215 + 25 * Math.sin(time * 5)
+    } else
+      orb.y = -215 + 25 * Math.sin(time * 5) + (orb.launchOffset || 0) * Math.max(0, 1 - orb.t * 6)
     if (orb.x <= 235) {
       clearOrb()
       hurtPlayer()
@@ -166,10 +174,12 @@ function advanceThreats(dt) {
     (orbTimer -= progress.breath > 0 ? dt * 0.35 : dt) <= 0
   ) {
     caster.cast = 0.36
-    const start = Math.max(260, caster.x - 48)
+    const start = Math.max(260, caster.x + (caster.dynamo ? 62 : -48))
+    if (caster.dynamo) burst(start, caster.y - 150, 24, '#ff5533')
     orb = graph.add('orb', start, {
       caster,
-      y: -215,
+      y: caster.dynamo ? caster.y - 150 : -215,
+      launchOffset: caster.dynamo ? caster.y + 65 : 0,
       origin: start,
       t: 0,
       startTime: musicTime,
@@ -201,7 +211,8 @@ function advanceThreats(dt) {
     moveFoe(f, dt)
     f.flash -= dt
     f.slow -= dt
-    f.wet -= dt
+    if (f.leaking && f.dynamo) f.wet = 12
+    else f.wet -= dt
     if (f.slow <= 0) f.frozen = false
     if (rain && !f.oil && f.x < 1500) f.wet = 3
     if (f.hp <= 0) continue

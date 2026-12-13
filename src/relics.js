@@ -4,8 +4,8 @@ let entryCargo = null,
   departures = []
 function carryData(o) {
   if (!o) return null
-  const { noun, big, charged, shard, stolen } = o
-  return { noun, big, charged, shard, stolen }
+  const { noun, big, charged, shard, stolen, wreck } = o
+  return { noun, big, charged, shard, stolen, wreck }
 }
 function hungry(action) {
   const role = action.phrase.split(' ')[1]
@@ -58,6 +58,7 @@ function useRelic(verb, o, friend) {
         if (!machineSize[f.role] || f.x > 1450) continue
         const shorted = f.wet > 0
         if (shorted) {
+          if (f.dynamo) disableSystem(f, 'dynamo')
           f.guard = false
           f.wet = 0
           combo('Short circuit', 'Get machines wet and overload a battery')

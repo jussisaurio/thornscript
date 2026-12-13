@@ -163,6 +163,24 @@ test('all campaign encounters have a winning route at 60 WPM', () => {
     ['reverse fan', 'throw big scrap', 'burn enemy', 'zap', 'reflect'],
     ['charge coil', 'take battery', 'vent steam', 'overload', 'throw big scrap', 'zap'],
     ['activate magnet', 'drop press', 'throw big scrap', 'burn enemy', 'reverse fan', 'zap'],
+    ['close valve', 'slam piston'],
+    ['reverse fan', 'throw big scrap', 'burn drum', 'blast drum', 'zap'],
+    ['shoot', 'throw big scrap', 'zap', 'throw big scrap', 'shoot', 'throw big scrap', 'zap'],
+    ['hack bot', 'throw big scrap', 'shoot', 'reflect', 'zap'],
+    ['cut cable', 'break assembly', 'throw scrap', 'zap'],
+    ['activate magnet', 'throw big scrap', 'shoot', 'reflect', 'zap'],
+    ['reverse fan', 'take battery', 'slam piston', 'throw scrap', 'activate magnet', 'zap', 'zap'],
+    [
+      'cut cable',
+      'break assembly',
+      'hack bot',
+      'close valve',
+      'slam piston',
+      'throw big scrap',
+      'shoot',
+      'throw scrap',
+      'zap',
+    ],
     [
       'vent steam',
       'reverse belt',
@@ -175,6 +193,8 @@ test('all campaign encounters have a winning route at 60 WPM', () => {
       'fire enemy',
       'push',
       'throw big scrap',
+      'zap',
+      'throw scrap',
     ],
   ]
   assert.equal(routes.length, sim.waveCount)
@@ -319,13 +339,14 @@ test('special crossings finish and carry the selected item', () => {
     [19, 'scrap'],
     [20, 'battery'],
     [21, 'scrap'],
+    [sim.waveCount - 1, 'scrap'],
   ]) {
     const result = sim.checkTransition(wave, 490, 60, item && 'take ' + item)
     assert.equal(result.phase, 'playing')
     assert.equal(result.wave, wave + 1)
     assert.equal(
       result.music,
-      wave === 21 ? 'chalk-six' : wave >= 15 ? 'midnight-ember-falls' : 'aether'
+      wave === sim.waveCount - 1 ? 'chalk-six' : wave >= 15 ? 'midnight-ember-falls' : 'aether'
     )
     if (item) assert.equal(result.held, item)
   }
@@ -384,7 +405,7 @@ test('the audit flags long stalls and local exploits even with a failed first la
 })
 
 test('a battery can shield the player or short out a wet machine', () => {
-  const run = (commands) => sim.run(commands, { wave: 22, trace: true, seconds: 8 })
+  const run = (commands) => sim.run(commands, { wave: sim.waveCount, trace: true, seconds: 8 })
   const drain = run(['take battery', 'drain battery'])
   assert.ok(drain.combos.includes('Backup power'))
   assert.equal(drain.held, undefined)
