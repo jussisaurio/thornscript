@@ -119,9 +119,10 @@ function steam() {
   float(700, -225, 'Steam veil', cyan)
 }
 function advanceThreats(dt) {
+  const enemyDt = dt * enemySpeed
   const elder = foes.find((f) => f.boss)
   if (elder?.eclipse > 0) {
-    elder.eclipse -= dt
+    elder.eclipse -= enemyDt
     if (elder.eclipse <= 0) {
       effects.push({ bolt: true, x: 178, age: 0, life: 0.45 })
       shake = 18
@@ -171,7 +172,7 @@ function advanceThreats(dt) {
   } else if (
     caster &&
     !caster.listening &&
-    (orbTimer -= progress.breath > 0 ? dt * 0.35 : dt) <= 0
+    (orbTimer -= enemyDt * (progress.breath > 0 ? 0.35 : 1)) <= 0
   ) {
     caster.cast = 0.36
     const start = Math.max(260, caster.x + (caster.dynamo ? 62 : -48))
@@ -183,7 +184,7 @@ function advanceThreats(dt) {
       origin: start,
       t: 0,
       startTime: musicTime,
-      duration: landing(stages[level].flight ?? (caster.enraged ? 2.7 : 3.7)),
+      duration: landing(orbFlight(stages[level], caster)),
     })
     note(850, 0.65, 0.1, 148)
     refresh()
@@ -193,7 +194,7 @@ function advanceThreats(dt) {
     if (f.windResist > 0) f.windResist -= dt
     f.cast -= dt
     if (f.entering && f.x > 1270) {
-      const travel = Math.min(f.x - 1270, dt * 330)
+      const travel = Math.min(f.x - 1270, enemyDt * 330)
       f.x -= travel
       f.stride += travel / 14
       continue
@@ -242,14 +243,17 @@ function advanceThreats(dt) {
         f.reversed = false
         f.collision = null
         f.rushed = true
-        if (victim) strike(f, 2, gold, 12, true)
-        else f.slow = 1
         if (victim) {
+          // A fresh pairing gets the full hit. Reversing the same pair still breaks wards.
+          const damage = f.lastCollision === victim && victim.lastCollision === f ? 1 : 2
+          f.lastCollision = victim
+          victim.lastCollision = f
+          strike(f, damage, gold, 12, true)
           victim.guard = false
           victim.slow = 2
-          strike(victim, 2, gold, 85, true)
+          strike(victim, damage, gold, 85, true)
           float(victim.x, -200, 'Collision!')
-        }
+        } else f.slow = 1
       }
       continue
     }
@@ -259,7 +263,7 @@ function advanceThreats(dt) {
     }
     f.plant = Math.max(0, (f.plant || 0) - dt)
     if (f.frozen || f.recoil > 20 || f.cast > 0 || (f.brace && f.plant > 0)) continue
-    const step = dt * (f.slow > 0 ? 0.23 : progress.breath > 0 ? 0.35 : 1)
+    const step = enemyDt * (f.slow > 0 ? 0.23 : progress.breath > 0 ? 0.35 : 1)
     if (f.windup > 0) {
       f.windup -= step
       if (f.windup <= 0) f.dash = true
@@ -280,7 +284,7 @@ function advanceThreats(dt) {
       f.rushed = true
       note(120, 0.5, 0.08, 320)
     } else {
-      const travel = step * (f.dash ? 790 : f.speed)
+      const travel = step * (f.dash ? dashSpeed : f.speed)
       f.x -= travel
       f.stride += travel / (f.boss ? 23 : 14)
     }

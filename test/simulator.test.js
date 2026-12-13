@@ -146,10 +146,11 @@ test('all campaign encounters have a winning route at 60 WPM', () => {
       'reflect',
       'zap',
     ],
-    ['reverse belt', 'throw big scrap', 'take battery', 'overload', 'zap', 'zap', 'reflect'],
+    ['reverse belt', 'throw big scrap', 'take battery', 'overload', 'zap', 'zap', 'reflect', 'throw scrap'],
     [
       'slam piston',
       'zap',
+      'throw scrap',
       'throw scrap',
       'burn barrel',
       'blast barrel',
@@ -375,7 +376,7 @@ test('pushing a charge buys time without free damage, streaks or a permanent loc
 })
 
 test('reflection singles out the caster, respects wards and needs a collision for rush damage', () => {
-  const orb = sim.run(['reflect'], { wave: 6, seconds: 21, trace: true })
+  const orb = sim.run(['reflect'], { wave: 6, seconds: 23, trace: true })
   assert.equal(orb.damage, 3)
   assert.ok(!orb.foes.some((f) => f.role === 'hex'))
   assert.equal(orb.remainingWards, 1)
@@ -383,7 +384,7 @@ test('reflection singles out the caster, respects wards and needs a collision fo
   const collision = sim.run(['reflect'], { wave: 5, seconds: 6 })
   assert.equal(collision.damage, 4)
   assert.equal(collision.remainingWards, 0)
-  for (const wave of [5, 12]) assert.equal(sim.run(['reflect'], { wave, seconds: 90 }).life, 0)
+  for (const wave of [5, 12]) assert.equal(sim.run(['reflect'], { wave, seconds: 110 }).life, 0)
 })
 
 test('the audit flags long stalls and local exploits even with a failed first layout', () => {

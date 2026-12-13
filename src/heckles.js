@@ -197,16 +197,17 @@ function replyWindow(f, stage, incoming, nextOrb) {
   const distance = Math.max(0, f.x - (f.boss ? 335 : 275))
   const walk = distance / f.speed
   let seconds = walk
-  if (f.dash || f.windup > 0) seconds = (f.windup || 0) + distance / 790
+  if (f.dash || f.windup > 0) seconds = (f.windup || 0) + distance / dashSpeed
   else if (!f.rushed) {
     const machine = f.role === 'bot' || f.role === 'mole'
     const rushAt = machine ? 1100 : (stage.rushAt ?? 1030)
     if (machine || (!stage.quiet && (!f.role || (f.role === 'guard' && !f.guard)) && f.x > 570)) {
       const delay = Math.max(0, f.x - rushAt) / f.speed
       seconds =
-        delay + (f.windupLength ?? (machine ? 3.5 : 2.65)) + (Math.min(f.x, rushAt) - 275) / 790
+        delay + (f.windupLength ?? (machine ? 3.5 : 2.65)) + (Math.min(f.x, rushAt) - 275) / dashSpeed
     }
   }
+  seconds /= enemySpeed
   if (incoming) seconds = Math.min(seconds, incoming.duration * (1 - incoming.t))
   else if (
     f.dynamo ||
@@ -215,7 +216,7 @@ function replyWindow(f, stage, incoming, nextOrb) {
     f.role === 'ghost' ||
     (f.role === 'drone' && f.wet <= 0)
   ) {
-    seconds = Math.min(seconds, nextOrb + (stage.flight ?? (f.enraged ? 2.7 : 3.7)))
+    seconds = Math.min(seconds, nextOrb / enemySpeed + orbFlight(stage, f))
   }
   return seconds
 }
@@ -299,7 +300,7 @@ function updateHeckles() {
     nextHeckle = time + (rock ? 0 : lastRemark ? 1.5 : 8)
   }
   const pending = progress.remark
-  if ((!pending && time < nextHeckle) || foes.some((f) => f.eclipse > 0)) return
+  if (progress.safe > 0 || (!pending && time < nextHeckle) || foes.some((f) => f.eclipse > 0)) return
   const candidates = foes.filter(
     (f) => !f.silent && f.x > 320 && f.x < 1340 && !f.flurry && !f.reversed && !f.frozen
   )

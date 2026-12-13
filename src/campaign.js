@@ -627,7 +627,7 @@ function creatureStep(f, dt) {
     f.y += (height - f.y) * (1 - Math.exp(-dt * 6))
   }
   if (f.role !== 'cap' || f.spent || f.x > 1450) return
-  f.pulse -= dt
+  f.pulse -= dt * enemySpeed
   if (f.pulse <= 0) {
     const ally = foes.find((v) => v !== f && !v.flurry && v.x < 1450 && v.hp > 0 && v.hp < v.max)
     if (!ally) return
@@ -740,8 +740,8 @@ function stepOpening(dt) {
     !(stage.id === 'ironworks' && (progress.plant.reverse > 0 || progress.plant.jam > 0))
   ) {
     if (lead.sniffing && !lead.flurry && !lead.frozen && !lead.reversed && lead.root <= 0) {
-      lead.stride += dt * 2
-      lead.x -= dt * 22
+      lead.stride += dt * enemySpeed * 2
+      lead.x -= dt * enemySpeed * 22
       lead.cast = 0.1
     }
     if (['choir', 'relay'].includes(stage.id) && !scene.vented && scene.age >= 1.25) {

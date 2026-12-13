@@ -31,6 +31,8 @@ Start with one Typo Mana. Every three clean casts earn another, up to two. Small
 
 ## Why is this level like this?
 
+For playtesting, add `?enemySpeed=1` for the original pace or `?wave=ironworks&enemySpeed=0.8` for a slower factory run. The default is `0.9` in [pacing.js](src/pacing.js). Values outside 0.5–1.5 fall back to the default. Music, player spells and factory cycles keep their usual timing.
+
 The first four clearings give you space to try one idea at a time. Watch an imp trip, break a guard’s ward before [Old Timber arrives](http://127.0.0.1:4182/?wave=gate), get a crowd together, then face a lone caster. New mechanics get a quiet opening. Watch the [mole](http://127.0.0.1:4182/?wave=hollow) follow a scent or the [drone](http://127.0.0.1:4182/?wave=choir) hit a steam leak. See the [pacing audit](docs/PACING.md) for timings. Each encounter has a designer's note in the [campaign](src/campaign.js) under `why`. Keep that explanation off the HUD.
 
 After losing a heart you have 2.5 seconds to recover. Discovering a combo or typing a heckle back briefly slows enemies while the music keeps playing. After waves 3, 6, 9, 12 and 15, a random new perk appears as you run to the next encounter. Check the spellbook to review your perks. These perks last until the run ends.

@@ -52,7 +52,9 @@ function scene() {
     tell() {},
   }
   return vm.runInNewContext(
-    fs.readFileSync(require.resolve('../src/typing.js'), 'utf8') +
+    fs.readFileSync(require.resolve('../src/pacing.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(require.resolve('../src/typing.js'), 'utf8') +
       '\n' +
       fs.readFileSync(require.resolve('../src/heckles.js'), 'utf8') +
       ';resetHeckles();updateHeckles();time=3;updateHeckles();({state:globalThis,noticeCast,reactions,rock(){lastRemark="stone"},updateHeckles,answerHeckle,get current(){return heckle},heckles,pickHeckle,tauntBudget})',
@@ -145,7 +147,7 @@ test('imminent impacts, upcoming rushes and orbs shorten or suppress new taunts'
   const f = { x: 920, speed: 90, role: 'bot', max: 8 }
   const budget = (props, orb) => tauntBudget({ ...f, ...props }, {}, orb).limit
   assert.ok(budget({}) < budget({ rushed: true }))
-  assert.equal(budget({ windup: 0.68 }), 1)
+  assert.equal(budget({ windup: 0.5 }), 1)
   assert.equal(pickHeckle(f, 'stone', 1), 'l')
   assert.equal(pickHeckle(f, '', budget({ dash: true })), undefined)
   assert.equal(budget({}, { duration: 4, t: 0.5 }), 3)

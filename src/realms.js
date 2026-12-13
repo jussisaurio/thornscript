@@ -213,7 +213,7 @@ function drawEclipse(f, g) {
   ctx.textAlign = 'center'
   const title = ['I   ·   Awakening', 'II   ·   Black Sun', 'III   ·   Requiem'][f.act - 1]
   const heading =
-    'THORN ELDER    ✦    ' + (f.eclipse > 0 ? 'ECLIPSE   ' + Math.ceil(f.eclipse) : title)
+    'THORN ELDER    ✦    ' + (f.eclipse > 0 ? 'ECLIPSE   ' + Math.ceil(f.eclipse / enemySpeed) : title)
   ctx.strokeStyle = '#220815'
   ctx.lineWidth = 5
   ctx.strokeText(heading, 0, -9)

@@ -157,3 +157,25 @@ test('profile players can interrupt Old Timber by typing the full taunt', () => 
   assert.ok(r.events.some((e) => e.text === 'shiver me timbers' && e.accepted))
   assert.ok(r.combos.includes('Last word'))
 })
+
+test('enemy speed scales walking, rushes and orb timing without speeding up status clocks', () => {
+  const source = ['pacing', 'encounter'].map((name) =>
+    fs.readFileSync(require.resolve('../src/' + name + '.js'), 'utf8')
+  ).join('\n')
+  function step(search) {
+    const foe = { x: 900, speed: 100, cast: 0, slow: 0, hp: 1, rushed: true, wet: 1, role: 'hex' }
+    const dash = { ...foe, dash: true }
+    const noop = () => {}
+    const state = {
+      window: { location: { search } }, URLSearchParams, foes: [foe, dash],
+      level: 0, stages: [{}], progress: {}, beat: 1, ward: null, orb: null, orbTimer: 2,
+      species: { hex: true }, graph: { index: new Map(), add: noop }, moveFoe: noop, creatureStep: noop, syncParts: noop,
+      refresh: noop,
+    }
+    const flight = vm.runInNewContext(source + '\nadvanceThreats(0.1); orbFlight({flight: 3.6}, {})', state)
+    return [foe.x, dash.x, state.orbTimer, flight, foe.wet]
+  }
+  assert.deepEqual(step(''), [891, 828.9, 1.91, 4, 0.9])
+  assert.deepEqual(step('?enemySpeed=1'), [890, 821, 1.9, 3.6, 0.9])
+  for (const bad of ['0', 'NaN', '-1', '99']) assert.deepEqual(step('?enemySpeed=' + bad), step(''))
+})

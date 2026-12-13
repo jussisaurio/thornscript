@@ -290,7 +290,7 @@ function moveFoe(f, dt) {
     (f.brace && f.plant > 0)
   )
     return
-  const speed = f.dash ? 790 : f.speed
+  const speed = enemySpeed * (f.dash ? dashSpeed : f.speed)
   for (const o of graph.nodes.values()) {
     if (!props.has(o.noun) || o.noun === 'ash' || f.y < 0 || o.lift > 12) continue
     const lead = f.x - o.x

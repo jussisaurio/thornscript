@@ -1328,7 +1328,7 @@ function tick(dt) {
           caster: front,
           payload: s.sprite,
           size: s.size,
-          duration: landing(2.85),
+          duration: landing(2.85 / enemySpeed),
           startTime: musicTime,
           t: 0,
           age: 0,
