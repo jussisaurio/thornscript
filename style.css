@@ -177,14 +177,23 @@ footer {
   left: 102%;
   transform: scaleX(-1);
 }
-input {
-  width: 0;
+.incantation {
   flex: 1;
+  min-width: 0;
+  position: relative;
+  font:
+    1.22em/1.35 Georgia,
+    serif;
+}
+input {
+  display: block;
+  width: 100%;
+  padding: 0;
   background: none;
   color: #fff9dd;
   border: 0;
   outline: none;
-  font: 1.22em Georgia;
+  font: inherit;
   caret-color: #ffdc89;
 }
 input::placeholder {
@@ -694,4 +703,126 @@ summary {
 
 #victoryTitle:focus {
   outline: none;
+}
+
+/* The native field still handles editing, selection and horizontal scrolling. */
+#ink {
+  position: absolute;
+  inset: -1em 0;
+  padding-block: 1em;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: pre;
+  color: transparent;
+}
+#ink span {
+  position: relative;
+  display: inline-block;
+}
+#ink .known {
+  color: #8effeb;
+  text-shadow: 0 0 10px #27e9d975;
+}
+#ink.ready .known {
+  color: #ffe599;
+  text-shadow: 0 0 12px #ffae46aa;
+}
+#ink i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+  animation: scatter 0.38s ease-out forwards;
+}
+@keyframes scatter {
+  to {
+    transform: translate(var(--dx), var(--dy)) scale(0.25);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #ink .pluck {
+    animation: pluck 0.23s ease-out;
+  }
+  @keyframes pluck {
+    0% {
+      transform: translateY(1px);
+    }
+    23% {
+      transform: translate(-1px, -3px) scale(1.055);
+      text-shadow: 0 0 12px currentColor;
+    }
+    46% {
+      transform: translate(1px, 1px);
+    }
+    68% {
+      transform: translateY(-1px);
+    }
+  }
+}
+@media (forced-colors: active) {
+  #ink {
+    display: none;
+  }
+}
+.scoreValue {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#scoreline strong {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #scoreline strong.landed {
+    animation: scoreBeat 0.32s ease-out;
+  }
+  @keyframes scoreBeat {
+    30% {
+      transform: scale(1.17);
+      color: #fffbdf;
+      text-shadow: 0 0 17px #ffc342;
+    }
+  }
+}
+
+/* Let the final chord play without a cast prompt. */
+footer:has(#words.curtained) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease-out;
+}
+#clue:has(strong) {
+  font-size: 1.08em;
+  color: #fff1cf;
+  text-shadow: 0 2px 6px #000;
+}
+#sparkMeter {
+  position: absolute;
+  bottom: calc(100% - 1px);
+  left: 0.9em;
+  width: 9em;
+  padding: 0.2em 0.5em;
+  border: 1px solid #ac9257;
+  border-radius: 6px 6px 0 0;
+  background: #06151fee;
+  color: #90faff;
+  font: 700 clamp(10px, 1.3vh, 14px) system-ui;
+}
+#sparkMeter.empty {
+  color: #ffb071;
+}
+#sparkMeter::after {
+  content: '';
+  position: absolute;
+  inset: 34% 0.6em 34% 2.2em;
+  border-radius: 3px;
+  background:
+    linear-gradient(to right, transparent 48%, #06151f 48% 52%, transparent 52%),
+    linear-gradient(to right, currentColor var(--charge), #405461 var(--charge));
+  box-shadow: 0 0 5px #69eaff44;
 }

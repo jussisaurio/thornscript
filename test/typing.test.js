@@ -21,7 +21,7 @@ test('WPM measures typed characters including spaces and expires idle keys', () 
 })
 
 test('typo mana spends automatically and recharges after three clean casts', () => {
-  const events = sim.run(['thorw rock', 'thorw barrel', 'zap', 'zap', 'zap', 'thorw barrel'], {
+  const events = sim.run(['thorw rock', 'thorw barrel', 'zap', 'zap', 'rain', 'thorw barrel'], {
     wave: 1,
     trace: true,
     wpm: 180,
@@ -40,7 +40,12 @@ test('typo mana spends automatically and recharges after three clean casts', () 
   )
 })
 test('mana caps at two and exact casts keep counting', () => {
-  const events = sim.run(['zap'], { wave: 2, trace: true, wpm: 180, seconds: 3 }).events
+  const events = sim.run(['rain', 'freeze enemy', 'shatter enemy', 'zap', 'zap', 'throw rock'], {
+    wave: 2,
+    trace: true,
+    wpm: 180,
+    seconds: 5,
+  }).events
   assert.equal(events[5].mana, 2)
   assert.equal(events[5].streak, 6)
 })

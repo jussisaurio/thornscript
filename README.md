@@ -16,7 +16,7 @@ python3 -m http.server 4182 --bind 127.0.0.1
 
 Open [Thornscript](http://127.0.0.1:4182/), press **Enter**, and start typing as the wizard runs in. The game has no build step or runtime dependencies.
 
-Try `throw rock`. If a shield is in the way, try `throw rock at shield`. The words you can use change as things catch fire, grow, freeze, break, or fly back at you. Watch the scene for opportunities. You can cast at any time and the game fits impacts to the music.
+Try `throw rock`. Turquoise marks a familiar word. Gold means the spell is ready. If a shield is in the way, try `throw rock at shield`. The words you can use change as things catch fire, grow, freeze, break, or fly back at you. Watch the scene for opportunities. You can cast at any time and the game fits impacts to the music.
 
 | Key           | Action                                       |
 | ------------- | -------------------------------------------- |
@@ -25,11 +25,13 @@ Try `throw rock`. If a shield is in the way, try `throw rock at shield`. The wor
 | Tab           | Open the spellbook and combo journal         |
 | Esc           | Pause or resume                              |
 
+Basic shots share two charges, even if you switch between `zap`, `shoot` and `spark`. The two segments above the spell box refill one at a time, six seconds per shot. Intercepting incoming objects and charging crystals are always free.
+
 Start with one Typo Mana. Every three clean casts earn another, up to two. Small, unambiguous typos automatically spend one charge and reset your streak. WPM tracks your speed over the last 15 seconds of play.
 
 ## Why is this level like this?
 
-The first four clearings give you space to try one idea at a time. Watch an imp trip, meet [Old Timber at the Blue Gate](http://127.0.0.1:4182/?wave=gate), get a crowd together, then face a lone caster. The fifth clearing starts mixing threats. Each encounter has a designer's note in the [campaign](src/campaign.js) under `why`. Keep that explanation off the HUD.
+The first four clearings give you space to try one idea at a time. Watch an imp trip, break a guard’s ward before [Old Timber arrives](http://127.0.0.1:4182/?wave=gate), get a crowd together, then face a lone caster. New mechanics get a quiet opening. Watch the [mole](http://127.0.0.1:4182/?wave=hollow) follow a scent or the [drone](http://127.0.0.1:4182/?wave=choir) hit a steam leak. See the [pacing audit](docs/PACING.md) for timings. Each encounter has a designer's note in the [campaign](src/campaign.js) under `why`. Keep that explanation off the HUD.
 
 After losing a heart you have 2.5 seconds to recover. Discovering a combo or typing a heckle back briefly slows enemies while the music keeps playing. After waves 3, 6, 9, 12 and 15, a random new perk appears as you run to the next encounter. Check the spellbook to review your perks. These perks last until the run ends.
 
@@ -43,11 +45,15 @@ Take one object with you. Picking up another swaps them, and `drop` puts it down
 
 The Thorn Elder restores its ward twice. Watch the countdown and listen for a chance to interrupt the eclipse.
 
+Read the [world design notes](docs/WORLDS.md) for what each world teaches and how the rules fit together.
+
 ## The Ironworks
 
-After the Elder falls, the factory gates open and your hearts refill. [Practice World II](http://127.0.0.1:4182/?wave=ironworks) to start on the assembly line. Scrap gears, oil drums and gas burners replace the forest props. Try `throw scrap at shield` or `ignite drum`. You can still use familiar names like `rock` and `barrel`. Rain grounds drones. Drain a battery for a ward or overload it around wet machinery. Hits land on eighths with straight sixteenth-note rolls.
+After the Elder falls, the factory gates open and your hearts refill. [Practice World II](http://127.0.0.1:4182/?wave=ironworks) to start on the assembly line. Scrap gears, oil drums and gas burners replace the forest props. Try `throw scrap at shield` or `ignite drum`. You can still use familiar names like `rock` and `barrel`. Steam grounds drones. Weather stays outdoors. Drain a battery for a ward or overload it around wet machinery. Hits land on eighths with straight sixteenth-note rolls.
 
 Each control works once per encounter. On the assembly line, `reverse belt` sweeps grounded machines into a cluster at the rear stop. Alternatively, `jam gears` locks them in place. In [the foundry](http://127.0.0.1:4182/?wave=choir), `vent steam` brings drones down and `slam piston` crushes the nearest grounded group. [The Clockwork Crown](http://127.0.0.1:4182/?wave=crown) puts both lines together. Catch the king under the press to crack its ward.
+
+Before the Crown, watch loose bolts under [the crane](http://127.0.0.1:4182/?wave=gantry), ribbons in [the tunnel](http://127.0.0.1:4182/?wave=draft) and a pressure leak in [the switchyard](http://127.0.0.1:4182/?wave=relay). [The sorting floor](http://127.0.0.1:4182/?wave=sorting) puts the crane next to a working press.
 
 ## Development
 
@@ -58,7 +64,7 @@ node --test
 node scripts/balance.js --wave=7 --replay="rain,volt" --guard
 ```
 
-The [balance simulator](docs/BALANCE.md) also searches for short, repeatable strategies across all eighteen waves. It runs the browser's combat code with a simulated typing clock.
+The [balance simulator](docs/BALANCE.md) also searches for short, repeatable strategies across all 22 waves. It runs the browser's combat code with a simulated typing clock.
 
 | Files                                                                       | What to change                                        |
 | --------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -78,6 +84,6 @@ The release bundles the scripts, compresses the art, and serves Opus to compatib
 
 ## Art and music
 
-The illustrations and sprite sheets were created for Thornscript with AI assistance. The soundtrack features **Spyboys From Hell** throughout the forest and the Thorn Elder fight, followed by **Midnight Ember Falls v2 (Remastered)** (about 126–129 BPM) in the Ironworks. Music by jussisaurio. Spyboys From Hell was remixed from an original demo using Suno. The beat maps follow the recordings and the game can also run muted.
+The illustrations and sprite sheets were created for Thornscript with AI assistance. The forest and Thorn Elder fight alternate **Aether** and **Spyboys From Hell**. Each new forest run starts with the other song, and the playlist switches whenever a track ends. Pin [Aether](http://127.0.0.1:4182/?music=aether&loop=1) or [Spyboys From Hell](http://127.0.0.1:4182/?music=spyboys&loop=1) to loop one recording. The Ironworks loops **Midnight Ember Falls v2 (Remastered)** (about 126–129 BPM) until [the Clockwork Crown](http://127.0.0.1:4182/?wave=crown), where **Chalk Six** (about 104 BPM in half time) takes over for the boss fight. Music by jussisaurio. Spyboys From Hell was remixed from an original demo using Suno. The beat maps follow the recordings and the game can also run muted.
 
 No reuse license is granted here for the code, artwork, or recordings.

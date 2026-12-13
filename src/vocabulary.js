@@ -1,4 +1,8 @@
 const lexicon = {
+  magnet: 'magnets electromagnet crane gantry magnetic',
+  fan: 'fans turbine blower extractor ventilator propeller',
+  coil: 'coils relay tesla transformer dynamo generator capacitor',
+  magnetize: 'magnetise attract pull lift hoist gather',
   scrap: 'metal steel iron junk salvage',
   burner: 'furnace incinerator blowtorch burners',
   belt: 'conveyor conveyer conveyors belts treadmill',
@@ -100,7 +104,7 @@ const reviewed = {
   push: 'blow crosswind breeze windstorm whirlwind hurricane tornado blowing pushing shoving repelling',
   lightning: 'thunderbolt electrocution volt voltage thunderstorm zapping',
   shatter: 'shred disintegrate crumble demolish wreck fragment',
-  scatter: 'swirl disperse sprinkle fan',
+  scatter: 'swirl disperse sprinkle',
   spark: 'flash jolt',
   clear: 'cancel remove dismiss dissipate vanish',
   call: 'invoke cast raise generate',

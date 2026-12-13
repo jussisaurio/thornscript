@@ -84,7 +84,10 @@ let audio,
   musicEnabled = true
 const track = $('track')
 track.volume = 0.22
-if (window.Audio) track.src = musicFile(song)
+if (window.Audio) {
+  configureTrack()
+  track.onended = continuePlaylist
+}
 function syncMusic() {
   if (muted || panel.open) stopFill()
   if (!window.Audio) return
@@ -92,6 +95,7 @@ function syncMusic() {
     track.pause()
     return
   }
+  if (track.ended && !track.loop) return continuePlaylist()
   if (track.paused && track.duration && Math.abs(track.currentTime - musicTime) > 0.1)
     track.currentTime = musicTime % track.duration
   if (track.paused)
@@ -142,18 +146,23 @@ let runNumber = -1,
   ward,
   chain,
   lastVerb
+function setSpellCurtain(closed) {
+  input.readOnly = closed || !!spectator
+  input.classList.toggle('curtained', closed)
+}
 function loadWave(cargo = null) {
   if (window.Audio) {
     prepareScene(stages[level])
     if (phase !== 'ready') prepareScene(stages[level + 1])
   }
+  spectator?.reset()
   startMeasure()
   resetHeckles()
   entryCargo = cargo
   departures = []
   stopFill()
   accents = []
-  cueSong(stages[level].world || 1)
+  cueSong(stages[level].world || 1, stages[level].id)
   waveKills = kills
   waveCasts = casts
   crystalWard = false
@@ -165,6 +174,8 @@ function loadWave(cargo = null) {
   hop = null
   camera = 0
   distance = spacing * level
+  progress.finale = null
+  setSpellCurtain(false)
   dead = []
   dust = []
   labels = []
@@ -177,7 +188,7 @@ function loadWave(cargo = null) {
     role,
     boss: role === 'elder',
     act: 1,
-    guard: role === 'oak' || role === 'guard' || role === 'elder' || role === 'king',
+    guard: role === 'guard' || role === 'elder' || role === 'king',
     y:
       role === 'drone'
         ? -115
@@ -200,6 +211,9 @@ function loadWave(cargo = null) {
     windup: 0,
     dash: false,
   }))
+  // Keep the next soloist outside combat, including area hits and targeting.
+  progress.reserve = stages[level].sequential ? foes.splice(1) : []
+  if (progress.reserve.length) foes[0].silent = true
   orb = null
   orbTimer = stages[level].orbDelay ?? 2.5
   ward = null
@@ -208,10 +222,12 @@ function loadWave(cargo = null) {
   // Preserve the teaching sequence on retries. Vary later reinforcement timing.
   if (runNumber > 0 && !stages[level].quiet)
     for (const f of foes.slice(2)) f.x += Math.random() * 240 - 120
+  prepareOpening(stages[level])
   rain = false
-  moisture = 1
+  moisture = progress.plant ? 0 : 1
   frozenNode = rushNode = field = null
-  setWeather(!!stages[level].wet)
+  weatherClock = 0
+  if (!progress.plant) setWeather(!!stages[level].wet)
   syncWard()
   syncParts()
   graph.add('enemy', 0)
@@ -272,6 +288,7 @@ function begin() {
     phase = 'intro'
     prepareScene(stages[1])
   }
+  if (stages[level].world !== 2) rotateOpener()
   transition = 0
   musicTime = track.currentTime = 0
   input.focus()
@@ -298,8 +315,24 @@ function showTyping() {
       ? '  ·  Full'
       : '  ·  ' + (manaEvery - (streak % manaEvery)) + ' clean to refill')
 }
-function refresh() {
-  $('weather').textContent = rain ? '☂  Raining' : moisture ? '☁  Storm ready' : '☀  Dry'
+function refresh(event) {
+  const status = $('weather')
+  if (progress.plant) {
+    const ready = stages[level].controls.filter((name) => graph.index.get(name)?.size).length
+    status.textContent = ready
+      ? '◆  ' + ready + (ready === 1 ? ' control ready' : ' controls ready')
+      : '—  Controls spent'
+    status.title = 'A diamond marks a ready control. A dash means spent.'
+  } else {
+    status.title = 'One storm per clearing'
+    status.textContent = gusting()
+      ? '➵  Tailwind'
+      : rain
+        ? '☂  Raining'
+        : moisture
+          ? '☁  Storm ready'
+          : '☀  Dry'
+  }
   $('life').classList.toggle('unlimited', unlimitedHearts)
   $('life').innerHTML = Array.from(
     { length: 5 },
@@ -309,12 +342,21 @@ function refresh() {
       '" d="M13 22L3 12C-4 3 7 -3 13 5C19 -3 30 3 23 12Z"/><path d="M5 8Q5 5 9 5" stroke="white"/></svg>'
   ).join('')
   showTyping()
-  const choices = graph.choices(),
-    raw = input.value.trim(),
-    prefix = graph.normalize(raw)
-  const matches = [...choices.values()].filter((c) => c.phrase.startsWith(prefix.split(' at ')[0]))
-  selected = new Set(raw ? matches.flatMap((c) => [c.target, c.source]).filter(Boolean) : [])
+  const prefix = graph.normalize(input.value.trim()).split(' at ')[0]
+  selected.clear()
+  if (prefix) {
+    const choices = graph.choices()
+    const exact = choices.get(prefix)
+    for (const [phrase, action] of choices) {
+      if (exact ? action !== exact : !phrase.startsWith(prefix)) continue
+      if (action.target) selected.add(action.target)
+      if (action.source) selected.add(action.source)
+    }
+    // Wait for a specific match before framing multiple unrelated machines.
+    if (progress.plant && !exact && selected.size > 1) selected.clear()
+  }
   updateClue()
+  return syncInk(event)
 }
 function journalPage() {
   const notes = [...journal]
@@ -336,7 +378,7 @@ function journalPage() {
   if (furthest >= stageIndex.gate)
     seen.unshift({
       name: 'Old Timber',
-      tip: 'A blue ward covers the bark. Heavy stone and a sharp comeback can both get through.',
+      tip: 'He follows the shield bearer. Type his words back to silence him.',
     })
   if (furthest >= stageIndex.hollow)
     seen.push({
@@ -361,7 +403,7 @@ function journalPage() {
   if (furthest >= stageIndex.ironworks)
     seen.push({
       name: 'Ironworks',
-      tip: 'Reverse the conveyor or jam its gears once per drive. Vent steam to ground drones. Drop the piston on a tight group to strip armor. Boxers rush. Rain grounds drones and stops their casting. Take a battery to drain it for a ward or overload it around wet machinery.',
+      tip: 'A lit diamond marks a usable control. A dash means it is spent. Reverse the conveyor or jam its gears once per drive. Vent steam to ground drones. Drop the piston on a tight group to strip armor. The crane gathers metal, the fan turns drone shots around and the coil conducts through wet machines. Steam stops drones casting. Take a battery to drain it for a ward or overload it around wet machinery.',
     })
   if (furthest >= stageIndex.crown)
     seen.push({
@@ -422,7 +464,7 @@ function modal(kind) {
   }[kind]
   panel.querySelector('section').innerHTML = book
     ? journalPage() +
-      '<p>Pair a verb with something you see. Press Enter to cast. Use adjectives to combine effects. Press ? for clues about the current scene.</p><details><summary>Show vocabulary and combat tips</summary><p style="color:#ffda8b">throw · burn · grow · break · blast · scatter · shatter · reflect · absorb · pour · freeze · call · clear · lightning</p><p>Take one object into the next scene. Picking up another swaps them. Drop sets it down. Try eating fruit or feeding it to a creature. Taking and dropping leave your clean streak unchanged.</p><p>Quick throws aim at the nearest foe. Add “at” and a target to aim past it. Try closest, farthest, shield, caster or elder. Heavy stones and scrap break wards. Shattering a ward staggers its owner. Freeze enemies in rain to make them brittle. Shards hit nearby foes. Red flashes signal a rush. Shoot incoming objects out of the air, reflect them or catch them. Shoot alone prioritizes incoming danger. Push interrupts a rush without damage. Nearby enemies resist another push for five seconds. Wind still spreads burning fuel. Reverse a rush to knock down the charger and crack a ward behind it. Reflected shots hit only the sender. Wards block them. Gold chevrons mean the pack is ready to bat your next throw back. Switch actions to break their stance or turn the return into a counter. Changing verbs builds power.</p><p>Each clearing holds one storm, including natural rain. Lightning, freezing, clearing the sky or waiting eight seconds spends it. Wet foes conduct it and antlers draw it. Wards ground it. Direct fire consumes its flame. Oil repels rain and lets fire bypass wards. Wind spreads flames. Growing an object slows the pack.</p><p>Use <strong>shoot</strong>, <strong>spark</strong> or <strong>push</strong> on their own when you run out of materials.</p><p>Every three clean casts restore one Typo Mana, up to two. A small, unambiguous spelling mistake automatically spends one to cast the corrected spell. Corrections and unknown spells reset your streak. Taking, dropping and plain pushes do not charge mana. WPM counts five typed characters per word over the last 15 seconds of play.</p></details><h3>Discovered spells</h3>' +
+      '<p>Pair a verb with something you see. Press Enter to cast. Use adjectives to combine effects. Press ? for clues about the current scene.</p><details><summary>Show vocabulary and combat tips</summary><p style="color:#ffda8b">throw · burn · grow · break · blast · scatter · shatter · reflect · absorb · pour · freeze · call · clear · lightning</p><p>Take one object into the next scene. Picking up another swaps them. Drop sets it down. Try eating fruit or feeding it to a creature. Taking and dropping leave your clean streak unchanged.</p><p>Quick throws aim at the nearest foe. Add “at” and a target to aim past it. Try closest, farthest, shield, caster or elder. Heavy stones and scrap break wards. Shattering a ward staggers its owner. Freeze enemies in rain to make them brittle. Shards hit nearby foes. Red flashes signal a rush. Shoot incoming objects out of the air, reflect them or catch them. Shoot alone prioritizes incoming danger. Push interrupts a rush without damage. Nearby enemies resist another push for five seconds. Wind still spreads burning fuel. Reverse a rush to knock down the charger and crack a ward behind it. Reflected shots hit only the sender. Wards block them. Gold chevrons mean the pack is ready to bat your next throw back. Switch actions to break their stance or turn the return into a counter. Changing verbs builds power.</p><p>Each forest clearing holds one storm, including natural rain. Lightning, freezing, clearing the sky or waiting eight seconds spends it. Wet foes conduct it and antlers draw it. Wards ground it. Direct fire consumes its flame. Lit oil barrels explode after six beats. Oil splashes the target and close neighbors. It repels rain and lets fire bypass wards. Wind spreads flames. Wet targets take only one fire damage and the steam interrupts a rush. Rain feeds vines. Wet ash sticks. Growing an object slows the pack.</p><p>Basic shots share two charges. Each takes six seconds to refill. Intercepting projectiles and charging crystals are free. Try <strong>push</strong> to buy time.</p><p>Every three clean casts restore one Typo Mana, up to two. A small, unambiguous spelling mistake automatically spends one to cast the corrected spell. Corrections and unknown spells reset your streak. Taking, dropping and plain pushes do not charge mana. WPM counts five typed characters per word over the last 15 seconds of play.</p></details><h3>Discovered spells</h3>' +
       (Array.from(
         discoveries,
         (s) =>
@@ -505,11 +547,12 @@ canvas.onclick = () => (phase === 'ready' ? $('play').focus() : input.focus())
 input.oninput = (e) => {
   typing.insert(e)
   queued = false
-  refresh()
-  note([392, 494, 587, 659, 784, 880][input.value.length % 6], 0.15, 0.023)
+  const recognized = refresh(e)
+  if (!recognized) note([392, 494, 587, 659, 784, 880][input.value.length % 6], 0.15, 0.023)
   burst(228, -149, 5, '#9bffff', 70)
 }
 window.onkeydown = (e) => {
+  if (phase === 'curtain' && !panel.open && e.key !== 'Escape') return
   if (phase === 'won' && !panel.open) return
   if (e.metaKey || e.ctrlKey || e.altKey) return
   if ($('intermission').open) return intermissionKey(e)
@@ -529,8 +572,9 @@ window.onkeydown = (e) => {
     e.preventDefault()
     if (e.repeat) return
     if (panel.open) resume()
-    else if (e.key === 'Enter') submitSpell()
-    else modal(e.key === 'Tab' ? 'book' : 'pause')
+    else if (e.key === 'Enter') {
+      if (!spectator) submitSpell()
+    } else modal(e.key === 'Tab' ? 'book' : 'pause')
   } else if (!panel.open) input.focus()
 }
 window.onblur = () => {
@@ -557,7 +601,7 @@ function float(x, y, text, color = '#ffedaf') {
 // Only human input can invoke these. Keep testing commands out of spell
 // discovery, typo recovery, streak rewards and simulator replays.
 function submitSpell() {
-  if (phase === 'won' || panel.open) return
+  if (phase === 'curtain' || phase === 'won' || panel.open) return
   const phrase = input.value.trim().toLowerCase().replace(/\s+/g, ' ')
   if (answerHeckle(phrase)) return
   const wave = phrase.match(/^skip to wave (\d+)$/)
@@ -594,8 +638,21 @@ function submitSpell() {
   }
   refresh()
 }
+// Charge by resolved action so aliases, explicit targets and typo repairs agree.
+const sparkSeconds = 6
+function usesSpark(action) {
+  return action.verb === 'spark' && action.target?.noun !== 'crystal'
+}
+function showSparkMeter() {
+  const meter = $('sparkMeter')
+  meter.hidden = phase !== 'playing' || progress.sparks >= 2
+  if (meter.hidden) return
+  meter.classList.toggle('empty', progress.sparks < 1)
+  meter.style.setProperty('--charge', progress.sparks * 50 + '%')
+  meter.setAttribute('aria-valuenow', Math.floor(progress.sparks))
+}
 function cast() {
-  if (phase === 'won' || !input.value.trim()) return
+  if (phase === 'curtain' || phase === 'won' || !input.value.trim()) return
   if (phase === 'walking' || phase === 'intro') {
     queued = true
     refresh()
@@ -604,8 +661,8 @@ function cast() {
   const exact = graph.resolve(input.value),
     fix = !exact && graph.repair(input.value)
   if (!exact && (!fix || !progress.mana)) {
-    const reason = graph.unavailable(input.value)
-    if (fix || reason.startsWith('Unknown spell')) {
+    const { message: reason, unknown } = graph.failure(input.value)
+    if (fix || unknown) {
       streak = 0
       lastRemark = 'typo'
     }
@@ -615,7 +672,8 @@ function cast() {
     note(140, 0.18, 0.06, 65)
     return
   }
-  const aim = (exact || fix).aim
+  const action = exact || fix
+  const aim = action.aim || (action.verb === 'pour' ? 'nearest' : null)
   const locked = aim
     ? selectFoe(foes, aim)
     : (exact || fix).target?.frozen
@@ -632,12 +690,20 @@ function cast() {
     return
   }
   tell('')
-  const action = exact || fix
   const friend = action.verb === 'feed' ? hungry(action) : null
   if (action.verb === 'feed' && !friend) {
     tell('No hungry creature in reach')
     input.select()
     return
+  }
+  if (usesSpark(action)) {
+    if (progress.sparks < 1) {
+      tell('Spark spent · recharging')
+      input.select()
+      note(145, 0.14, 0.044, 78)
+      return
+    }
+    progress.sparks--
   }
   const plainPush = action.verb === 'push' && !graph.select('burning').length
   const setup = plainPush || ['take', 'drop'].includes(action.verb)
@@ -764,16 +830,32 @@ function cast() {
       setWeather(false)
       float(720, -210, 'Frozen', cyan)
       break
-    case 'pour':
+    case 'pour': {
       graph.remove(o)
-      for (const f of foes)
-        if (f.x < 1550) {
-          f.oil = true
-          f.wet = 0
-          burst(f.x, -110, 60, '#2b1533')
-        }
-      float(660, -200, 'Oil slick')
+      const soaked = foes.filter(
+        (f) => f.hp > 0 && !f.waiting && f.x <= 1450 && Math.abs(f.x - locked.x) <= 240
+      )
+      for (const f of soaked) {
+        f.oil = true
+        f.wet = 0
+      }
+      effects.push({
+        pour: true,
+        noun: o.noun,
+        x: o.x,
+        y: o.held ? -130 : -(o.lift || 0) - 40,
+        w: propSize(o) * (o.held ? 0.58 : 1),
+        targets: soaked,
+        age: 0,
+        life: 0.82,
+      })
+      float(
+        locked.x,
+        locked.y - 160,
+        soaked.length > 1 ? 'Oil slick ×' + soaked.length : 'Oil slick'
+      )
       break
+    }
     case 'lightning':
       for (const f of foes) if (f.x <= 1450 && !f.oil) f.wet = 3
       setWeather(false)
@@ -817,6 +899,7 @@ function cast() {
             f.dash = false
           }
         combo('Wild garden', 'Harvest spores → grow seeds')
+        if (rain) waterVines()
         break
       }
       for (const f of foes)
@@ -825,7 +908,7 @@ function cast() {
           f.dash = false
           f.windup = 0
         }
-      transform(o.noun, { big: true, burning: o.burning, shard: o.shard })
+      transform(o.noun, { big: true, burning: o.burning, shard: o.shard, fuse: o.fuse })
       break
     case 'burn':
       if (o.noun === 'vines') {
@@ -840,13 +923,19 @@ function cast() {
         if (source.stolen) combo('Borrowed flame', 'Steal fire → burn enemy')
         launch(2, '#ff842f', true, null, false, 'fire')
         const shot = shots.at(-1)
+        shot.tailwind = gusting()
         shot.x = source.x
         shot.y = -(source.lift || 0) - propSize(source) * 0.72
         graph.remove(source)
         graph.add('ash', source.x)
         burst(source.x, -50, 20, '#ff9922')
-      } else transform(o.noun, { big: o.big, burning: true })
-      if (rain) steam()
+      } else {
+        const fuse = ['barrel', 'drum'].includes(o.noun)
+          ? { startTime: musicTime, duration: landing(6 * secondsPerBeat()), t: 0 }
+          : null
+        transform(o.noun, { big: o.big, burning: true, fuse })
+      }
+      if (rain && o.noun !== 'enemy') steam()
       break
     case 'break':
       if (o.noun === 'shield') {
@@ -913,14 +1002,28 @@ function cast() {
         transform('ash')
       } else graph.remove(o)
       break
-    case 'scatter':
+    case 'scatter': {
       graph.remove(o)
+      let sludge = false
       for (const f of foes) {
-        f.slow = 6
-        burst(f.x, -60, 40, '#b3c3cf')
+        if (f.x > 1450) continue
+        if (!f.oil && (rain || f.wet > 0)) {
+          f.clamped = Math.max(f.clamped || 0, 3)
+          f.windup = 0
+          f.dash = false
+          delete f.hitAt
+          burst(f.x, f.y - 26, 32, '#967963', 165)
+          sludge = true
+        } else {
+          f.slow = Math.max(f.slow, 6)
+          burst(f.x, -60, 40, '#b3c3cf')
+        }
       }
-      float(690, -170, 'Blinded')
+      if (sludge) combo('Sludge', 'Scatter ash over wet enemies to jam them')
+      float(690, -170, sludge ? 'Sludge · stuck' : 'Blinded')
+      syncRush()
       break
+    }
     case 'push':
       for (const f of foes) {
         if (f.x > 1450 || f.reversed) continue
@@ -966,6 +1069,41 @@ function cast() {
   syncFrozen()
   refresh()
 }
+const blastRadius = 330
+function inBlast(f, x) {
+  return !f.waiting && f.hp > 0 && f.x <= 1450 && Math.hypot(f.x - x, f.y) <= blastRadius
+}
+function advanceFuses() {
+  for (const barrel of graph.select('burning')) {
+    const fuse = barrel.fuse
+    if (!fuse) continue
+    fuse.t = travelProgress(fuse)
+    if (fuse.t < 1) continue
+    const { x } = barrel
+    graph.remove(barrel)
+    graph.add('ash', x)
+    impact(x, -42, '#ff8523', true)
+    note(130, 0.4, 0.09, 32)
+    shake = Math.max(shake, 10)
+    // Resolve immediately through the ordinary fire, armor and hit rules.
+    // A missed blast never queues up against the next group.
+    const locked = foes.find((f) => inBlast(f, x))
+    if (locked)
+      shots.push({
+        verb: 'detonate',
+        x,
+        locked,
+        area: true,
+        damage: barrel.big ? 5 : 3,
+        color: '#ff8523',
+        element: 'fire',
+        t: 1,
+        startTime: musicTime,
+        duration: 1,
+      })
+    refresh()
+  }
+}
 function shotTarget(s) {
   if (s.locked) return s.locked
   if (s.verb === 'lightning') return foes.find((f) => f.boss && f.x <= 1450) || foes[0]
@@ -998,7 +1136,12 @@ function tick(dt) {
     l.y -= dt * 65
   }
   labels = labels.filter((l) => l.ttl > 0)
+  if (progress.finale) stepFinale(dt)
   moveCamera(dt)
+  if (phase === 'curtain') {
+    if (!progress.finale) completeForest()
+    return
+  }
   if (phase === 'won') {
     transition += dt
     if (transition >= 1.5) modal('won')
@@ -1041,12 +1184,22 @@ function tick(dt) {
     return
   }
   if (phase !== 'playing') return
+  if (progress.sparks < 2) {
+    const wasEmpty = progress.sparks < 1
+    progress.sparks = Math.min(2, progress.sparks + dt / sparkSeconds)
+    if (wasEmpty && progress.sparks >= 1) {
+      syncInk()
+      if ($('notice').textContent === 'Spark spent · recharging') tell('')
+    }
+  }
   progress.safe = Math.max(0, progress.safe - dt)
   progress.breath = Math.max(0, progress.breath - dt)
+  stepOpening(dt)
   if (progress.plant) stepMachinery(progress.plant, dt)
   if (foes.length) advanceThreats(dt)
   if (!life) return
   syncFrozen()
+  advanceFuses()
   foes.sort((a, b) => a.x - b.x)
   for (const s of shots) {
     if (s.locked && !foes.includes(s.locked)) {
@@ -1103,6 +1256,7 @@ function tick(dt) {
     let connected = false
     for (const f of foes) {
       if (f !== front && (!s.area || f.x > 1450)) continue
+      if (s.verb === 'detonate' && !inBlast(f, s.x)) continue
       if (f === front && f.guard && s.verb === 'throw' && ['stone', 'scrap'].includes(s.sprite)) {
         f.guard = false
         f.slow = 2
@@ -1135,17 +1289,25 @@ function tick(dt) {
         if (f === front) float(f.x, -168, 'Deflected', '#9affff')
         continue
       }
+      const damped = s.element === 'fire' && !f.oil && (rain || f.wet > 0)
       if (s.element === 'fire') {
+        if (f !== front && s.verb === 'burn' && !s.brushfire && !f.oil) {
+          if (!s.tailwind || f.x < front.x || f.x - front.x > 460) continue
+          combo('Fire weather', 'Cast flame downwind into a pack')
+        }
         if (f.oil) {
           combo('Ignition', 'Oil → ignite a coated foe')
-          damage += 6
+          damage += 3
           f.oil = false
           float(f.x, -215, 'Ignition!')
-        } else if (rain || f.wet > 0) {
-          damage = 1
-          f.slow = 3
-          f.wet = 0
-        } else if (f !== front && s.verb === 'burn' && !s.brushfire) continue
+        } else if (damped) {
+          f.slow = Math.max(f.slow, 3)
+          f.windup = 0
+          f.dash = false
+          delete f.hitAt
+          burst(f.x, f.y - 65, 32, '#dbffff', 205)
+          if (f === front) float(f.x, f.y - 145, 'Doused · steam', cyan)
+        }
       }
       if (f.frozen && f.slow > 0) {
         if (s.verb === 'shatter' && f.iceFrom === 'rain')
@@ -1183,11 +1345,15 @@ function tick(dt) {
           float(f.x, -183, 'Heart pierced!', '#ffb9ab')
         }
       }
+      if (damped) {
+        damage = 1
+        f.wet = 0
+      }
       connected = true
       strike(
         f,
         damage,
-        s.color,
+        damped ? cyan : s.color,
         s.verb === 'spark' ? 12 : f.boss ? 27 : (s.flight?.[2] ?? 78),
         heavy,
         s
@@ -1212,6 +1378,19 @@ function tick(dt) {
     }
   }
   shots = shots.filter((s) => s.t < 1)
+  if (!foes.length && progress.reserve.length) {
+    // Bolts aimed at the guard cannot hit a speaker who hasn't entered yet.
+    shots = []
+    const next = progress.reserve.shift()
+    next.entering = true
+    next.silent = progress.reserve.length > 0
+    foes.push(next)
+    resetHeckles()
+    syncWard()
+    syncParts()
+    refresh()
+    return
+  }
   if (!foes.length) {
     clearOrb()
     chime()
@@ -1219,6 +1398,7 @@ function tick(dt) {
       phase = 'won'
       transition = 0
       input.value = ''
+      syncInk()
       for (const x of [420, 720, 1020]) {
         effects.push({ bolt: true, x, age: 0, life: 0.36 })
         effects.push({ ring: true, x, y: -182, color: gold, size: 425, age: 0, life: 1.35 })
@@ -1226,18 +1406,35 @@ function tick(dt) {
       }
     } else {
       depart = camera
-      phase = 'walking'
+      phase = level === stageIndex.elder ? 'curtain' : 'walking'
+      setSpellCurtain(phase === 'curtain')
       input.value = ''
       selected.clear()
       refresh()
-      tell('Wave clear  ·  ' + stages[level + 1].name + ' ahead')
-      if (grantPerk(level + 1)) note(659, 0.23, 0.06)
-      if (level === stageIndex.elder) showIntermission()
+      if (phase === 'curtain') {
+        tell('')
+        if (!progress.finale) completeForest()
+      } else announceCrossing()
     }
   }
 }
 const gold = '#ffe49b',
   cyan = '#75ffff'
+function announceCrossing() {
+  tell('Wave clear  ·  ' + stages[level + 1].name + ' ahead')
+  if (grantPerk(level + 1)) note(659, 0.23, 0.06)
+}
+function completeForest() {
+  phase = 'intermission'
+  showIntermission(() => {
+    transition = 0
+    depart = camera
+    zoom = 1
+    setSpellCurtain(false)
+    phase = 'walking'
+    announceCrossing()
+  }, !!spectator)
+}
 function glow(x, y, r, color) {
   const g = ctx.createRadialGradient(x, y, 0, x, y, r)
   g.addColorStop(0, color)
@@ -1254,6 +1451,7 @@ function sprite(key, x, y, w, rotation = 0) {
   ctx.translate(x, y - h / 2)
   ctx.rotate(rotation)
   ctx.drawImage(img, -w / 2, -h / 2, w, h)
+  if (key === 'barrel') oilMark(w * 0.014)
   ctx.restore()
 }
 function shadow(x, w) {
@@ -1322,7 +1520,15 @@ function item(o, dx) {
     y = 6 - (o.lift || 0),
     w = propSize(o)
   shadow(x, w)
-  if (lit) glow(x, y - w / 2, w, cyan)
+  if (lit) {
+    glow(x, y - w / 2, w, cyan)
+    if (progress.plant) {
+      ctx.save()
+      ctx.translate(x, y - w * 0.54)
+      focusBrackets(w * 0.57, w * 0.48)
+      ctx.restore()
+    }
+  }
   if (o.burning || ['fire', 'burner'].includes(o.noun)) {
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
@@ -1371,7 +1577,8 @@ function item(o, dx) {
     }
     ctx.restore()
   } else sprite(o.noun, x, y, w, o.angle || 0)
-  if (o.burning) flames(x, y - w * 0.84, w * 1.25)
+  if (o.fuse) drawFuse(x, y, w, o.fuse.t)
+  else if (o.burning) flames(x, y - w * 0.84, w * 1.25)
   if (o.burning || ['fire', 'burner'].includes(o.noun)) flames(x, y - w * 0.62, w * 0.9)
 }
 function draw() {
@@ -1389,25 +1596,28 @@ function draw() {
   paintForest(ground)
   ctx.translate(-camera, ground)
   const groove = beatAt(musicTime)
-  for (let i = 0; i < 100; i++) {
-    const x = (i * 413.6 + time * 8 + Math.sin(time + i) * 15 + 1500000 - distance * 0.58) % 1500
-    const y = -H * (0.04 + ((i * 0.371) % 0.62)) + Math.sin(time * 0.9 + i) * 25
-    const size =
-      (2 + 2 * Math.sin(i + time * 2)) * (1 + 0.34 * Math.cos(2 * Math.PI * groove - x * 0.01))
-    ctx.save()
-    ctx.translate(camera, 0)
-    glow(x, y, size * 3, '#ffcf41')
-    ctx.fillStyle = '#fffdba'
-    ctx.fillRect(x, y, size, size)
-    ctx.restore()
-  }
+  if (!progress.plant)
+    for (let i = 0; i < 100; i++) {
+      const x = (i * 413.6 + time * 8 + Math.sin(time + i) * 15 + 1500000 - distance * 0.58) % 1500
+      const y = -H * (0.04 + ((i * 0.371) % 0.62)) + Math.sin(time * 0.9 + i) * 25
+      const size =
+        (2 + 2 * Math.sin(i + time * 2)) * (1 + 0.34 * Math.cos(2 * Math.PI * groove - x * 0.01))
+      ctx.save()
+      ctx.translate(camera, 0)
+      glow(x, y, size * 3, '#ffcf41')
+      ctx.fillStyle = '#fffdba'
+      ctx.fillRect(x, y, size, size)
+      ctx.restore()
+    }
   if (stages[level].realm === undefined) drawChorus()
   drawDepartures()
+  if (phase === 'playing') drawOpening()
   for (const obj of graph.nodes.values())
     if (props.has(obj.noun)) item(obj, obj.held && phase === 'walking' ? walkDistance() : 0)
   if (phase === 'walking') {
     for (const [noun, x] of clearings[level + 1]) item({ noun, x }, spacing)
-    for (const [x, , , role] of waves[level + 1]) {
+    const upcoming = waves[level + 1]
+    for (const [x, , , role] of stages[level + 1].sequential ? upcoming.slice(0, 1) : upcoming) {
       const boss = role === 'elder'
       shadow(spacing + x, boss ? 227 : 132)
       if (role === 'oak') drawOak(spacing + x, 0, 211, 0)
@@ -1424,9 +1634,16 @@ function draw() {
   }
   if (crystalWard && phase !== 'walking') sigil(178, -82, 102, time * 0.3)
   drawRemains()
+  if (progress.finale) drawFinale(ground)
   const preview = input.value ? graph.resolve(input.value) : null
   const marked = preview?.aim ? selectFoe(foes, preview.aim) : preview?.target?.owner
-  for (const f of foes) {
+  // Keep approaching machines in front of the king's ward. Do not reorder
+  // the combat array, which controls targeting.
+  const urgent = (f) => Number(f.windup > 0 || f.dash)
+  const paintOrder = progress.plant
+    ? [...foes].sort((a, b) => urgent(a) - urgent(b) || b.x - a.x)
+    : foes
+  for (const f of paintOrder) {
     const w =
         machineSize[f.role] ||
         (f.role === 'oak'
@@ -1443,14 +1660,14 @@ function draw() {
     drawFoe(f, w)
     ctx.save()
     ctx.translate(0, f.y)
-    const width = 72,
+    const width = progress.plant ? 86 : 72,
       y = -w * 0.96 - 13
     if (!f.boss) {
-      ctx.fillStyle = '#200f21'
+      ctx.fillStyle = '#170d20'
       ctx.beginPath()
       ctx.roundRect(x - width / 2 - 3, y - 3, width + 6, 12, 6)
       ctx.fill()
-      ctx.fillStyle = '#ff4669'
+      ctx.fillStyle = progress.plant ? '#ff7584' : '#ff4669'
       ctx.fillRect(x - width / 2, y, (width * f.hp) / f.max, 6)
     }
     paintThreat(f, w)
@@ -1524,19 +1741,23 @@ let previous = performance.now()
 function frame(now) {
   if ($('intermission').open) {
     advanceMusic((now - previous) / 1000)
+    updateTally(now)
   } else if (!panel.open) {
     const elapsed = (now - previous) / 1000
     const speed = typing.live
-    typing.advance(elapsed)
+    if (phase !== 'curtain') typing.advance(elapsed)
     if (speed !== typing.live) $('wpm').textContent = typing.live + ' WPM'
     tick(Math.min(0.05, elapsed))
+    showSparkMeter()
     updateHeckles()
     updateClue()
     draw()
   }
+  spectator?.advance(Math.min(0.05, (now - previous) / 1000))
   previous = now
   requestAnimationFrame(frame)
 }
+spectator?.setup()
 reset()
 if (window.removeEventListener) {
   moveCamera(0)
@@ -1544,3 +1765,61 @@ if (window.removeEventListener) {
   window.removeEventListener('error', startupFailure, true)
 }
 requestAnimationFrame(frame)
+
+// An overlay leaves the caret, selection, IME and accessibility tree native.
+// Keep matching spans alive across keystrokes so a space won't replay a note.
+function syncInk(event) {
+  const ink = $('ink')
+  if (!ink.replaceChildren || (!input.value && !ink.firstChild)) return
+  const text = input.value
+  const parts = text.match(/[a-z]+(?:-[a-z]+)*|[^a-z]+/gi) || []
+  const reply = heckle && text.trim() && heckle.line.startsWith(text.trim().toLowerCase())
+  const action = !reply && text.trim() && graph.resolve(text)
+  const ready =
+    !!action &&
+    (!usesSpark(action) || progress.sparks >= 1) &&
+    (!action.aim || !!selectFoe(foes, action.aim)) &&
+    (action.verb !== 'feed' || !!hungry(action))
+  ink.classList.toggle('ready', ready)
+  let end = 0,
+    hit = false
+  for (const [i, part] of parts.entries()) {
+    end += part.length
+    const word = part.toLowerCase()
+    const known =
+      !reply &&
+      (graph.recognizesWord(word) ||
+        (ready && /^[a-z]+$/.test(word) && !['the', 'at', 'an', 'a', 'to', 'my'].includes(word)))
+    const old = ink.children[i]
+    if (old?.textContent === part && old.classList.contains('known') === known) continue
+    const span = document.createElement('span')
+    span.textContent = part
+    if (old) old.replaceWith(span)
+    else ink.append(span)
+    if (!known) continue
+    span.className = 'known'
+    if (event?.inputType !== 'insertText' || event.isComposing || end !== input.selectionStart)
+      continue
+    hit = true
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) continue
+    span.classList.add('pluck')
+    for (let j = 0; j < 8; j++) {
+      const spark = document.createElement('i')
+      spark.style.left = 8 + j * 12 + '%'
+      spark.style.top = j % 2 ? '77%' : '18%'
+      spark.style.setProperty('--dx', (j - 3.5) * 3 + 'px')
+      spark.style.setProperty('--dy', (j % 2 ? 1 : -1) * (12 + ((j * 7) % 13)) + 'px')
+      span.append(spark)
+    }
+  }
+  while (ink.children.length > parts.length) ink.lastChild.remove()
+  ink.scrollLeft = input.scrollLeft
+  if (hit) {
+    note(ready ? 392 : 294, 0.17, 0.041)
+    note(ready ? 587 : 440, 0.22, 0.031, ready ? 587 : 440, 0.038)
+  }
+  return hit
+}
+input.onscroll = () => {
+  $('ink').scrollLeft = input.scrollLeft
+}

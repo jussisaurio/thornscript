@@ -1,11 +1,15 @@
 // Each clue offers one word in context. Keep the command itself for the player.
 const clues = {
+  magnet: ['Loose metal jumps toward the *magnet*.', 'Try to *activate* the crane.'],
+  fan: ['The *fan* blows straight at you.', 'Can you *reverse* the airflow?'],
+  coil: ['A wet wire arcs to the *coil*.', 'Try to *charge* the winding.'],
+  gusts: ['The *wind* carries fire down the line.'],
   foundry: ['Heavy *scrap* can crack a ward.'],
-  redDrum: ['The red *drum* has a flammable warning.', 'Try to *pour* what’s inside.'],
+  redDrum: ['A lit *drum* explodes after six beats.', 'Try to *pour* what’s inside.'],
   drive: ['What if the belt ran in *reverse*?', 'A *jam* in the gears could pin their feet.'],
   steamworks: ['A hiss from the *valve*. Drones hate moisture.', 'Try to *vent* the pressure.'],
-  press: ['Wait for a tight group under the *piston*.', 'You can *slam* the press down.'],
-  drone: ['Rain can ground a *drone*.'],
+  press: ['The *piston* hangs just above the floor.', 'You can *slam* the press down.'],
+  drone: ['A *drone* fires from above the belt.'],
   machine: ['Try to *take* a power cell.'],
   battery: ['Wet circuitry hates an *overload*.', 'You could *drain* that cell for protection.'],
   king: ['Break the ward to expose the clockwork *core*.'],
@@ -13,11 +17,8 @@ const clues = {
     'You can *take* one thing into the next room.',
     'Hands full? *Drop* something to set it down.',
   ],
-  hungry: [
-    'Hear that stomach? Try to *feed* a hungry creature.',
-    'Red fruit is good to *eat*, too.',
-  ],
-  bells: ['The winged hunters fly home when the bells *ring*.'],
+  hungry: ['One berry could *feed* a hungry creature.', 'Red fruit is good to *eat*, too.'],
+  bells: ['The flock turns when the bells *ring*.'],
   music: ['The violinists need someone to *play* the other part.'],
   eclipse: ['A single *ring* can interrupt the eclipse.'],
   elder: [
@@ -65,7 +66,9 @@ const clues = {
   rush: ['A red streak warns of a *charge*.', 'Could you *reverse* all that momentum?'],
   brace: ['Gold arrows warn of a return. Be ready to *catch* it.'],
   ice: ['Ice makes even a monster brittle enough to *shatter*.'],
+  cluster: ['One *pour* could reach all three.'],
   oil: ['That dark coating is *oil*. A little heat goes a long way.'],
+  fuse: ['Six beats to detonation. Still time to *throw* it.'],
   blaze: [
     'A gust of *wind* could carry those flames further.',
     'Something burning is ready to *explode*.',
@@ -73,13 +76,11 @@ const clues = {
   grown: ['Bigger things scatter more pieces when they *shatter*.'],
   rain: [
     'Wet enemies conduct *lightning*.',
+    'Rain smothers *fire*. Oil floats.',
     'What would happen if the raindrops began to *freeze*?',
   ],
   shield: ['That blue *shield* looks brittle.', 'Add *at* to aim past the nearest foe.'],
-  fuel: [
-    'Wood catches *fire*. What here is made of wood?',
-    'A container has to hold something. Try to *pour*.',
-  ],
+  fuel: ['A lit *barrel* explodes after six beats.', 'Wait for a tight group before you *pour*.'],
   weather: ['You can call for *rain* once in this clearing.'],
   ash: ['A handful of *ash* could blind the pack.'],
   size: ['Magic can make small things *grow*.'],
@@ -91,6 +92,7 @@ function opportunities({ phase, orb, rush, foes, graph, rain }) {
   if (phase === 'walking' || phase === 'won') return []
   const keys = []
   if (phase === 'ready') keys.push('start')
+  for (const name of ['magnet', 'fan', 'coil']) if (graph.select(name).length) keys.push(name)
   if (orb) keys.push(orb.payload ? 'return' : 'orb')
   if (rush) keys.push('rush')
   const visible = foes.filter((f) => f.x <= 1450)
@@ -101,6 +103,12 @@ function opportunities({ phase, orb, rush, foes, graph, rain }) {
   const elder = visible.find((f) => f.boss)
   if (elder?.eclipse > 0) keys.unshift('eclipse')
   if (graph.select('held').length && graph.select('held')[0].noun === 'berry') keys.push('hungry')
+  if (
+    !graph.select('held').length &&
+    (graph.select('flute').length || graph.select('bell').length) &&
+    visible.some((f) => f.role === 'ghost' || f.role === 'griffin')
+  )
+    keys.push('pocket')
   if (visible.some((f) => f.role === 'ghost')) keys.push('music')
   if (visible.some((f) => f.role === 'griffin')) keys.push('bells')
   if (visible.some((f) => f.role === 'mole')) keys.push('pocket', 'hungry')
@@ -113,7 +121,8 @@ function opportunities({ phase, orb, rush, foes, graph, rain }) {
   if (visible.some((f) => f.frozen)) keys.push('ice')
   const has = (tag) => graph.index.get(tag)?.size > 0
   if (visible.some((f) => f.oil) && has('hot')) keys.push('oil')
-  if (has('burning')) keys.push('blaze')
+  if (graph.select('burning').some((o) => o.fuse)) keys.unshift('fuse')
+  else if (has('burning')) keys.push('blaze')
   if (has('big')) keys.push('grown')
   if (has('charged')) keys.push('charged')
   else if (has('crystal')) keys.push('crystal')
@@ -129,7 +138,7 @@ function opportunities({ phase, orb, rush, foes, graph, rain }) {
   if (has('drum') && !has('burning')) keys.push('redDrum')
   else if (has('barrel') && !has('burning') && has('hot')) keys.push('fuel')
   if (has('ash')) keys.push('ash')
-  if (!rain && !has('dry')) keys.push('weather')
+  if (!rain && !has('dry') && !has('factory')) keys.push('weather')
   if (graph.select('portable').some((o) => !o.big)) keys.push('size')
   if (visible.length > 1) keys.push('aim')
   keys.push('last')
@@ -183,12 +192,16 @@ const crossingTips = [
   'A crystal shell can become a weapon or a shield.',
   'Look for ways to combine gifts from different creatures.',
   'The storm is back. Watch for reflected magic.',
-  'Take something sweet. Underground, even the beasts get hungry.',
-  'A bell can call an entire flock home.',
+  'A stomach growls beneath the roots.',
+  'Something in the clouds answers the chime.',
   'The dead still remember how to play a duet.',
-  'The Elder draws lightning. Deal with its ward first.',
+  'A pulse beats beneath the bark.',
   'The floor moves. Which way should it run?',
-  'A wet drone drops into reach of the press.',
+  'Pressure builds in the pipes.',
+  'Some loose bolts are falling upwards.',
+  'A ribbon snaps in the draft.',
+  'Something hums behind the pipes.',
+  'Two production lines meet here.',
   'Even a clockwork king has a heart.',
 ]
 const learned = new Set(),
@@ -199,7 +212,7 @@ let activeClue = '',
   deck = [],
   page = 0
 function sceneClues() {
-  return opportunities({
+  const keys = opportunities({
     phase: level === 0 && !casts && phase === 'playing' ? 'ready' : phase,
     orb,
     rush: rushNode,
@@ -207,12 +220,52 @@ function sceneClues() {
     graph,
     rain,
   })
+  if (
+    stages[level].id === 'cinders' &&
+    foes.length === 3 &&
+    keys.includes('fuel') &&
+    !keys.includes('oil')
+  )
+    keys.unshift('cluster')
+  if (gusting()) keys.unshift('gusts')
+  return keys
 }
 function clueText(text) {
   return text.replace(/\*([^*]+)\*/g, '<strong>$1</strong>')
 }
 function updateClue() {
-  const keys = sceneClues().filter((key) => !learned.has(key))
+  if (phase === 'curtain') {
+    if (displayed) $('clue').textContent = displayed = ''
+    return
+  }
+  // Automatic clues stay with the lesson. Manual hints still expose the full scene.
+  const stage = stages[level]
+  const focus = progress.opening?.active || stage.sequential ? stage.focus : null
+  const observing =
+    progress.opening?.active &&
+    progress.opening.age < 3 &&
+    [
+      'gantry',
+      'relay',
+      'draft',
+      'mooncap',
+      'hollow',
+      'bells',
+      'recital',
+      'choir',
+      'stormbridge',
+      'ember',
+      'ironworks',
+    ].includes(stage.id)
+  const keys = observing
+    ? []
+    : sceneClues().filter(
+        (key) =>
+          !learned.has(key) &&
+          (!focus ||
+            focus.includes(key) ||
+            (stage.id !== 'draft' && ['orb', 'return'].includes(key)))
+      )
   $('hint').disabled = phase === 'walking'
   const next = keys.find((key) => !shown.has(key))
   const urgent =
@@ -243,14 +296,32 @@ function updateClue() {
       : 'Spell ready for the next wave'
     : phase === 'walking'
       ? crossingTips[level]
-      : heckle && !journal.has('Last word') && !foes.some((f) => f.eclipse > 0)
+      : level !== stageIndex.whisperwood &&
+          heckle &&
+          !journal.has('Last word') &&
+          !foes.some((f) => f.eclipse > 0)
         ? 'Type their *own words* back to interrupt them.'
         : activeClue
           ? clues[activeClue][0]
           : 'Tab · Spellbook     ✦     Esc · Pause'
   if (text !== displayed) {
     displayed = text
-    $('clue').innerHTML = clueText(text)
+    const clue = $('clue')
+    clue.innerHTML = clueText(text)
+    if (
+      phase === 'playing' &&
+      text.includes('*') &&
+      !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      clue.animate?.(
+        [
+          { color: '#fff8c6', textShadow: '0 0 12px #f7bd4c', transform: 'translateY(-3px)' },
+          { color: '#fff8c6', offset: 0.35 },
+          { color: '#e8dfc7', transform: 'none' },
+        ],
+        { duration: 900 }
+      )
+    }
   }
 }
 function moreClues() {
@@ -259,7 +330,9 @@ function moreClues() {
     const keys = sceneClues()
     deck = keys
       .flatMap((key) => clues[key])
-      .filter((text) => !graph.index.get('dry')?.size || !text.includes('*rain*'))
+      .filter(
+        (text) => (!graph.index.get('dry')?.size && !progress.plant) || !text.includes('*rain*')
+      )
     // The player has already seen the footer. Start with new information.
     if (deck.length > 1 && deck[0] === displayed) deck.push(deck.shift())
     if (!deck.length) return

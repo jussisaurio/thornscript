@@ -90,3 +90,70 @@ test('permanent perks survive new runs, filter bad saves and work without storag
   assert.equal(run('rewardComeback("please stop")'), 1)
   assert.equal(run('readLegacies().size'), 0)
 })
+
+test('opening replies leave time for Enter before the first hit, including attacks by other enemies', () => {
+  const openings = sim.stages.map((_, i) => sim.observeOpening(i + 1))
+  assert.equal(openings[1].line, undefined)
+  for (const o of openings) {
+    const stage = sim.stages[o.wave - 1]
+    if (!stage.focus) continue
+    assert.ok(o.hit >= 9, stage.name)
+    if (o.taunt) assert.ok(o.taunt >= stage.opening, stage.name)
+  }
+  assert.equal(openings.at(-1).speaker, 'king')
+  for (const { name, hit, line, speaker, taunt, wave } of openings) {
+    assert.ok(hit > 0, name)
+    if (!line) continue
+    const wpm = ['elder', 'king'].includes(speaker) ? 60 : sim.stages[wave - 1].quiet ? 30 : 45
+    assert.ok(taunt + 0.75 + ((line.length + 1) * 12) / wpm <= hit, name + ' ' + line)
+  }
+})
+
+test('feeding before the charge breaks the incoming ward, while ordinary attacks leave it intact', () => {
+  const fed = sim.run(['take berry', 'feed mole'], { wave: 12, wpm: 30, seconds: 10, trace: true })
+  assert.equal(fed.life, 5)
+  assert.ok(fed.combos.includes('Tunnel friend'))
+  assert.equal(fed.foes.find((f) => f.role === 'guard').guard, false)
+  const alone = sim.run(['take berry'], { wave: 12, seconds: 11, trace: true })
+  assert.equal(alone.remainingWards, 1)
+  assert.equal(alone.foes.filter((f) => f.x < 1450).length, 1)
+})
+test('the first rush, bell, flute and belt have room for a deliberate reply', () => {
+  for (const [wave, words, combo] of [
+    [5, ['reverse'], 'Turnabout'],
+    [13, ['take bell', 'ring bell'], 'Homeward call'],
+    [14, ['take flute', 'play flute'], 'Duet'],
+    [16, ['reverse belt'], 'Return to sender'],
+  ]) {
+    const r = sim.run(words, { wave, wpm: 30, seconds: 10, trace: true })
+    assert.equal(r.low, 5, String(wave))
+    assert.ok(r.combos.includes(combo), String(wave))
+  }
+})
+
+test('the score reveal staggers values, lands on exact totals and honors reduced motion', () => {
+  const state = vm.createContext({ window: {}, note() {} })
+  const run = (code) => vm.runInContext(code, state)
+  run(fs.readFileSync(require.resolve('../src/intermission.js'), 'utf8'))
+  const values = [42, 94, 5, 20, 106]
+  const nodes = values.map(() => ({ classList: { contains: () => false, add() {} } }))
+  state.nodes = nodes
+  state.values = values
+  const read = () => nodes.map((n) => Number(n.textContent))
+  run('tally={nodes,values,start:0,beat:500};updateTally(0)')
+  assert.deepEqual(read(), [0, 0, 0, 0, 0])
+  run('updateTally(500)')
+  assert.ok(read()[0] > 0 && read()[0] < 42 && read()[4] === 0)
+  run('updateTally(2000)')
+  assert.deepEqual(read(), values)
+  assert.equal(run('tally'), null)
+  run('tally={nodes,values,start:0,beat:500,reduced:true};updateTally(0)')
+  assert.deepEqual(read(), values)
+})
+
+test('profile players can interrupt Old Timber by typing the full taunt', () => {
+  const player = { ...require('../scripts/players').profiles[3], typo: 0 }
+  const r = sim.run([], { wave: 2, player, trace: true })
+  assert.ok(r.events.some((e) => e.text === 'shiver me timbers' && e.accepted))
+  assert.ok(r.combos.includes('Last word'))
+})

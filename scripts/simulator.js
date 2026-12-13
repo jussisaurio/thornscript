@@ -51,7 +51,8 @@ function createSimulator() {
 
 function driver() {
   // Mute presentation only. The real impact() still sets the freeze timer.
-  showIntermission = refresh = tell = note = burst = float = () => {}
+  showIntermission = (onContinue) => onContinue()
+  refresh = tell = note = burst = float = () => {}
   modal = (kind) => {
     mode = kind
   }
@@ -114,7 +115,7 @@ function driver() {
         collect()
       }
     }
-    start(6, 0, 1)
+    start(4, 0, 1)
     for (let i = 0; i < 20 && life; i++) {
       for (let j = 0; j < 15 && life; j++) tick(1 / 60)
       collect()
@@ -145,6 +146,7 @@ function driver() {
     [...graph.nodes.values()].filter(
       (o) => (props.has(o.noun) && o.noun !== 'ash') || stages[level].controls?.includes(o.noun)
     ).length
+  const remainingHp = () => foes.concat(progress.reserve).reduce((sum, f) => sum + f.hp, 0)
   function run(
     loop,
     {
@@ -180,7 +182,10 @@ function driver() {
     // Separate from the game RNG so particle count never changes the next error.
     let noise = seed ^ 0x98f1b1
     const random = () => ((noise = Math.imul(noise, 1664525) + 1013904223) >>> 0) / 4294967296
-    if (player) wpm = player.wpm
+    if (player) {
+      wpm = player.wpm
+      recentLines.clear()
+    }
     let frames = 0,
       index = 0,
       misses = 0,
@@ -188,52 +193,57 @@ function driver() {
       low = life,
       keys = 0,
       spent = 0
-    const initial = foes.reduce((s, f) => s + f.hp, 0)
-    const active = () => life > 0 && phase !== 'walking' && phase !== 'won' && frames < seconds * hz
+    const initial = remainingHp()
+    const active = () => life > 0 && phase === 'playing' && frames < seconds * hz
     function advance(duration) {
       for (let i = 0; i < duration && active(); i++) {
         tick(1 / hz)
+        if (player) updateHeckles()
         frames++
         low = Math.min(low, life)
       }
     }
     while (active()) {
-      let intended
+      let intended, turn
       if (player) {
-        const delay = Math.round(hz * player.think * (0.65 + 0.7 * random()))
+        const delay = Math.round(hz * thinkingDelay(player, random))
         advance(delay)
         if (!active()) break
         thinking += delay / hz
-        const options = graph.choices()
-        intended = player.vocabulary.find((word) => {
-          if (word === 'absorb' && life === 5) return false
-          if (word === 'zap heart') return !!selectFoe(foes, 'heart')
-          if (word === 'feed mole' && !selectFoe(foes, 'mole')) return false
-          if (word === 'take bell' && foes.some((f) => f.boss && !f.eclipse)) return false
-          if (word === 'overload' && !rain && moisture) return false
-          if (word === 'take berry' && !selectFoe(foes, 'mole')) return false
-          if (word === 'take bell' && graph.select('held')[0]?.noun === 'flute') return false
-          return options.has(graph.normalize(word))
-        })
+        turn = planTurn(player)
+        intended = turn?.intended
         if (!intended) {
           advance(Math.ceil(hz / 2))
           continue
         }
       } else intended = guard && ward ? 'break shield' : loop[index++ % loop.length]
-      let text = intended
-      if (player && random() < player.typo) {
-        const pos = Math.floor(random() * text.length)
-        text = text.slice(0, pos) + (text[pos] === 'x' ? 'z' : 'x') + text.slice(pos + 1)
-        typos++
-      }
-      advance(Math.ceil(((text.length + 1) * 12 * hz) / wpm))
+      const text = player ? typeSpell(player, intended, random) : intended
+      if (text !== intended) typos++
+      if (player) {
+        // Feed the live prefix to the same reply grace clock as the browser.
+        const startFrame = frames
+        for (let i = 1; i <= text.length + 1 && active(); i++) {
+          advance(startFrame + Math.ceil((i * 12 * hz) / wpm) - frames)
+          if (!active() || !stillRelevant(turn)) break
+          keys++
+          if (i <= text.length) input.value = text.slice(0, i)
+        }
+        if (!active()) break
+        if (!stillRelevant(turn)) {
+          input.value = ''
+          continue
+        }
+      } else advance(Math.ceil(((text.length + 1) * 12 * hz) / wpm))
       if (!active()) break
       const before = casts,
         resources = countResources(),
         wet = rain
-      keys += text.length + 1
-      input.value = text
-      cast()
+      if (player) submitSpell()
+      else {
+        keys += text.length + 1
+        input.value = text
+        cast()
+      }
       if (before === casts) misses++
       else spent += Math.max(0, resources - countResources()) + Number(wet && !rain)
       if (trace)
@@ -246,9 +256,10 @@ function driver() {
           kills,
           streak,
           mana: progress.mana,
+          sparks: +progress.sparks.toFixed(3),
         })
     }
-    const hp = foes.reduce((s, f) => s + f.hp, 0)
+    const hp = remainingHp()
     return {
       wave,
       variant,
@@ -283,7 +294,9 @@ function driver() {
               guard: f.guard,
               x: Math.round(f.x),
               wet: f.wet > 0,
+              oiled: !!f.oil,
               clamped: f.clamped > 0,
+              rootSeconds: Math.max(0, f.root),
               spent: f.spent,
               role: f.role,
             })),
@@ -291,6 +304,35 @@ function driver() {
           }
         : {}),
     }
+  }
+  // A passive opening measures the available reading time, independent of
+  // how well a spell policy plays. Timing starts when combat becomes live.
+  function observeOpening(wave, seed = 1, variant = 0) {
+    start(wave, variant, seed)
+    recentLines.clear()
+    const result = {
+      wave,
+      name: stages[level].name,
+      visible: foes.filter((f) => f.x <= 1450).length,
+    }
+    for (let i = 1; i <= 1800; i++) {
+      tick(1 / 60)
+      updateHeckles()
+      const at = +(i / 60).toFixed(2)
+      if (orb) result.orb ??= at
+      if (rushNode) result.rush ??= at
+      if (heckle && !result.line) {
+        result.line = heckle.line
+        result.speaker = heckle.speaker.role || 'imp'
+        result.taunt = at
+      }
+      if (life < 5) {
+        result.hit = at
+        break
+      }
+    }
+    recentLines.clear()
+    return result
   }
   function checkStrikes(hz, pattern = 0) {
     start(1, 0, 1)
@@ -304,7 +346,15 @@ function driver() {
     for (let i = 0; i < hz * 2 && phase === 'playing'; i++) {
       tick(1 / hz)
       if ((target.flurry?.index ?? (kills ? expected - 1 : -1)) === contacts.length)
-        contacts.push({ time: musicTime, x: target.x, y: target.y, hp: target.hp, kills, phase })
+        contacts.push({
+          beat: beatAt(musicTime),
+          time: musicTime,
+          x: target.x,
+          y: target.y,
+          hp: target.hp,
+          kills,
+          phase,
+        })
     }
     return { contacts, phase, kills, expected }
   }
@@ -326,12 +376,14 @@ function driver() {
       input.value = pickup
       cast()
     }
-    foes = foes.slice(0, 1)
-    Object.assign(foes[0], { x, hp: 1, guard: false, rushed: true })
+    // Exercise the final kill, after any sequential entrances.
+    foes = [progress.reserve.pop() ?? foes[0]]
+    progress.reserve = []
+    Object.assign(foes[0], { x, hp: 1, act: 3, waiting: false, guard: false, rushed: true })
     input.value = 'spark'
     cast()
     let frames = 0
-    while (level === wave - 1 && frames < 4 * hz) {
+    while (level === wave - 1 && frames < 7 * hz) {
       tick(1 / hz)
       draw()
       frames++
@@ -441,8 +493,8 @@ function driver() {
       spent: 0,
       low: life,
       path: [],
-      initial: foes.reduce((sum, f) => sum + f.hp, 0),
-      enemies: foes.length,
+      initial: remainingHp(),
+      enemies: foes.length + progress.reserve.length,
     }
   }
   const short = new Map()
@@ -498,13 +550,13 @@ function driver() {
       low = node.low,
       ticks = 0
     for (const duration of [...groups.keys()].sort((a, b) => a - b)) {
-      while (elapsed < duration && life && phase !== 'walking' && phase !== 'won') {
+      while (elapsed < duration && life && phase === 'playing') {
         tick(1 / 60)
         ticks++
         elapsed++
         low = Math.min(low, life)
       }
-      if (!life || phase === 'walking' || phase === 'won') break
+      if (!life || phase !== 'playing') break
       const before = snapshot()
       const prior = node.path.length ? null : new Set(actions())
       const pool = countResources(),
@@ -550,7 +602,7 @@ function driver() {
           tick(1 / 60)
           ticks++
         }
-        child.damage = node.initial - foes.reduce((sum, f) => sum + f.hp, 0)
+        child.damage = node.initial - remainingHp()
         child.kills = kills
         child.win = !foes.length
         child.life = life
@@ -574,11 +626,12 @@ function driver() {
     },
     assets: [
       ...Object.values(images).map((image) => image.src),
-      ...soundtrack.map((track) => 'art/' + track.file + '.mp3'),
+      ...musicLibrary.map((track) => 'art/' + track.file + '.mp3'),
     ],
     patternCount: grooves.length,
     checkStrikes,
     checkIntro,
+    observeOpening,
     checkTransition,
     waveCount: waves.length,
     stages: stages.map(({ name, id, why }) => ({ name, id, why })),

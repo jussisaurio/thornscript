@@ -1,6 +1,40 @@
 // A line belongs to its speaker. It never becomes a permanent spell.
 const heckles = {
   any: [
+    'l',
+    'ez',
+    'lol',
+    'oof',
+    'cope',
+    'nah',
+    'miss',
+    'yawn',
+    'noob',
+    'ur mom',
+    'get gud',
+    'too slow',
+    'nice aim',
+    'you wish',
+    'keep up',
+    'try again',
+    'eyes up',
+    'uninstall',
+    'need a nap',
+    'nice whiff',
+    'please stop',
+    'you missed',
+    'one finger',
+    'wrong key',
+    'try harder',
+    'need a hint',
+    'are you lagging',
+    'did you sneeze',
+    'use your hands',
+    'is your caps lock on',
+    'try hitting me this time',
+    'sir this is a wendys',
+    'try a bigger keyboard',
+    'did you type that with your elbow',
     'you type like my dad',
     'skill issue',
     'is that a mechanical keyboard',
@@ -13,15 +47,24 @@ const heckles = {
     'oh good you found enter',
   ],
   oak: ['shiver me timbers'],
-  guard: ['nice try nerd', 'try hitting me this time', 'sir this is a wendys'],
-  hex: ['check your spam folder', 'catch this idiot', 'i know your search history'],
-  snail: ['im a snail and im winning', 'take your time darling', 'you seem slow'],
-  moth: ['nice hat loser', 'is that your best spell', 'im eating your cape'],
+  guard: ['bonk', 'denied', 'nice try nerd', 'hit me nerd'],
+  hex: ['duck', 'heads up', 'look up', 'catch this idiot'],
+  snail: [
+    'im faster',
+    'beat my time',
+    'im a snail and im winning',
+    'take your time darling',
+    'you seem slow',
+  ],
+  moth: ['nice hat', 'nice hat loser', 'eat my dust'],
   mole: ['i dug your grave', 'touch dirt', 'watch your step idiot'],
   griffin: ['no fly zone', 'duck dumbass', 'look up idiot'],
   ghost: ['even dead i type faster', 'your band sucks', 'play something good', 'wrong key'],
-  cap: ['eat me nerd', 'try a salad', 'you just inhaled my kids'],
+  cap: ['eat me', 'eat me nerd', 'try a salad', 'you ate my kids'],
   elder: [
+    'i was here when you started typing',
+    'your dad types faster with one finger',
+    'i remember your first typo',
     'i taught your dad',
     'go back to wizard school',
     'i was there when you peaked',
@@ -29,13 +72,33 @@ const heckles = {
     'your free trial has expired',
   ],
   rain: ['i just did my hair', 'great now you smell worse', 'this voids the warranty'],
-  berry: ['you gonna eat that', 'you gonna finish that'],
-  stone: ['another fucking rock', 'what are you a geologist'],
-  immortal: ['oh come on', 'my uncle works here'],
-  bot: ['i passed the captcha', 'i can smell your keyboard', 'try unplugging me'],
-  drone: ['i saw you look down', 'your webcam is on', 'i can see your bald spot'],
-  king: ['i own your printer', 'your password is password', 'i deleted your save'],
-  typo: ['you need a minute', 'sound it out', 'bless you'],
+  berry: ['gimme', 'you gonna eat that', 'you gonna finish that'],
+  stone: ['nice rock', 'more rocks', 'another fucking rock', 'what are you a geologist'],
+  immortal: ['cheater', 'oh come on', 'my uncle works here'],
+  bot: [
+    'beep boop',
+    'bot diff',
+    'i passed the captcha',
+    'i smell your keyboard',
+    'try unplugging me',
+  ],
+  drone: [
+    'i saw that',
+    'eyes up',
+    'i saw you look down',
+    'your webcam is on',
+    'i see your bald spot',
+  ],
+  king: [
+    'is that a mechanical keyboard',
+    'check your spam folder',
+    'i know your search history',
+    'i sold your search history to your mom',
+    'i own your printer',
+    'your password is password',
+    'i deleted your save',
+  ],
+  typo: ['oops', 'typo', 'you need a minute', 'sound it out', 'bless you'],
 }
 let heckle = null,
   nextHeckle = 0,
@@ -49,12 +112,82 @@ function resetHeckles() {
   rocksThrown = 0
   nextHeckle = null
 }
+// Printed text is a commitment. Budget it once, before the bubble appears.
+// Reserve time to notice it and type Enter. A dash can leave no fair reply.
+function replyWindow(f, stage, incoming, nextOrb) {
+  const distance = Math.max(0, f.x - (f.boss ? 335 : 275))
+  const walk = distance / f.speed
+  let seconds = walk
+  if (f.dash || f.windup > 0) seconds = (f.windup || 0) + distance / 790
+  else if (!f.rushed) {
+    const machine = f.role === 'bot' || f.role === 'mole'
+    const rushAt = machine ? 1100 : (stage.rushAt ?? 1030)
+    if (machine || (!stage.quiet && (!f.role || (f.role === 'guard' && !f.guard)) && f.x > 570)) {
+      const delay = Math.max(0, f.x - rushAt) / f.speed
+      seconds =
+        delay + (f.windupLength ?? (machine ? 3.5 : 2.65)) + (Math.min(f.x, rushAt) - 275) / 790
+    }
+  }
+  if (incoming) seconds = Math.min(seconds, incoming.duration * (1 - incoming.t))
+  else if (f.boss || f.role === 'hex' || f.role === 'ghost' || (f.role === 'drone' && f.wet <= 0)) {
+    seconds = Math.min(seconds, nextOrb + (stage.flight ?? (f.enraged ? 2.7 : 3.7)))
+  }
+  return seconds
+}
+function tauntBudget(f, stage, incoming, nextOrb = Infinity, others = []) {
+  const boss = f.boss || f.role === 'king'
+  const cap = boss
+    ? 40
+    : f.role === 'oak'
+      ? 17
+      : !f.role
+        ? f.stumble > 0
+          ? 11
+          : 8
+        : f.max >= 6
+          ? 25
+          : 16
+  const wpm = boss ? 60 : stage.quiet ? 30 : 45
+  let seconds = replyWindow(f, stage, incoming, nextOrb)
+  for (const other of others) {
+    if (other !== f && !other.reversed && !other.flurry && !other.frozen && other.x < 1430)
+      seconds = Math.min(seconds, replyWindow(other, stage, incoming, nextOrb))
+  }
+  const limit = Math.min(cap, Math.floor(((seconds - 0.75) * wpm) / 12) - 1)
+  return { limit, wpm, seconds }
+}
+function pickHeckle(f, context, limit) {
+  if (limit < 1) return
+  if (f.role === 'oak' && !f.spoke && limit >= heckles.oak[0].length) return heckles.oak[0]
+  if (f.stumble > 0 && limit >= 11) return 'skill issue'
+  // Short emergency replies are reserved for short windows. Keep the
+  // speaker's own voice and situational jokes within the same ceiling.
+  const min = Math.max(1, Math.floor(limit * 0.55))
+  const pool = (key) => (heckles[key] || []).filter((s) => s.length >= min && s.length <= limit)
+  const fresh = (rows) => rows.filter((s) => !recentLines.has(s))
+  const generic = pool('any')
+  const personal = fresh(pool(f.role))
+  const situational = fresh(pool(context))
+  const choices = situational.length
+    ? situational
+    : personal.length && Math.random() < 0.75
+      ? personal
+      : fresh(generic)
+  const options = choices.length ? choices : generic
+  return options[Math.floor(Math.random() * options.length)]
+}
 function updateHeckles() {
-  if (phase !== 'playing') {
+  if (phase !== 'playing' || (stages[level].focus && progress.opening?.active)) {
     heckle = null
     return
   }
-  nextHeckle ??= time + (foes[0]?.role === 'oak' ? 0.55 : level === 0 ? 1.7 : 2.5)
+  nextHeckle ??=
+    time +
+    (foes[0]?.role === 'oak' || foes.some((f) => f.boss || f.role === 'king')
+      ? 0.55
+      : level === 0
+        ? 1.7
+        : 2.5)
   // The second rock is the setup. Don't talk over an answer in progress.
   const rock = lastRemark === 'stone'
   const replying =
@@ -72,7 +205,7 @@ function updateHeckles() {
   }
   if (time < nextHeckle || foes.some((f) => f.eclipse > 0)) return
   const candidates = foes.filter(
-    (f) => f.x > 320 && f.x < 1340 && !f.flurry && !f.reversed && !f.frozen
+    (f) => !f.silent && f.x > 320 && f.x < 1340 && !f.flurry && !f.reversed && !f.frozen
   )
   const speaker =
     candidates.find((f) => f.boss || f.role === 'king') ||
@@ -84,20 +217,13 @@ function updateHeckles() {
     : unlimitedHearts
       ? 'immortal'
       : lastRemark || (graph.select('held')[0]?.noun === 'berry' ? 'berry' : rain ? 'rain' : '')
-  const fresh = (key) => (heckles[key] || []).filter((s) => !recentLines.has(s))
-  const options = [fresh(context), fresh(speaker.role), fresh('any'), heckles.any].find(
-    (rows) => rows.length
-  )
-  const line =
-    speaker.role === 'oak' && !speaker.spoke
-      ? heckles.oak[0]
-      : speaker.stumble > 0
-        ? 'skill issue'
-        : options[Math.floor(Math.random() * options.length)]
+  const { limit, wpm, seconds } = tauntBudget(speaker, stages[level], orb, orbTimer, foes)
+  const line = pickHeckle(speaker, context, limit)
+  if (!line) return
   speaker.spoke = true
   recentLines.add(line)
   if (recentLines.size > 20) recentLines.delete(recentLines.values().next().value)
-  const duration = 4 + line.length * 0.23
+  const duration = Math.min(seconds, Math.max(3, 1.9 + ((line.length + 1) * 12) / wpm))
   heckle = { speaker, line, start: time, end: time + duration, duration }
   lastRemark = ''
   note(speaker.boss ? 125 : 320, 0.12, 0.038, speaker.boss ? 80 : 530)

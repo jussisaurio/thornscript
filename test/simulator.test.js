@@ -11,7 +11,8 @@ test('direct fire spends the source once across synonyms', () => {
 })
 
 test('oil still supports a fire combination', () => {
-  const result = sim.run(['oil', 'fire enemy'], { wave: 3, seconds: 5 })
+  const result = sim.run(['oil', 'fire enemy'], { wave: 3, seconds: 5, trace: true })
+  assert.ok(result.combos.includes('Three for one'))
   assert.equal(result.kills, 3)
 })
 
@@ -44,9 +45,10 @@ test('aiming a stone can spend it on a distant ward instead of the front imp', (
   assert.equal(quick.kills, 1)
   assert.equal(near.kills, 1)
   assert.ok(near.foes.some((f) => f.guard))
-  // A third foe enters during the long command at normal typing speed.
+  // The third foe now waits offstage even through the long form.
   const far = 'lob the boulder at the farthest enemy'
-  assert.equal(shoot(far).damage, 2)
+  assert.equal(shoot(far).damage, 0)
+  assert.ok(!shoot(far).foes.some((f) => f.guard))
   for (const hit of [shoot('throw rock at shield'), shoot(far, 180)]) {
     assert.equal(hit.casts, 1)
     assert.equal(hit.damage, 0)
@@ -93,37 +95,87 @@ test('shards from a grown stone do not wipe distant reinforcements', () => {
 test('all campaign encounters have a winning route at 60 WPM', () => {
   const routes = [
     ['throw rock', 'fire enemy'],
-    ['throw big stone'],
+    ['throw big stone', 'throw big stone'],
     ['oil', 'fire enemy'],
     ['reflect'],
-    ['grow stone', 'reverse', 'shatter stone', 'fire enemy', 'throw barrel', 'spark'],
+    ['reverse', 'reverse', 'fire enemy', 'throw big stone', 'throw barrel', 'spark'],
     ['reflect', 'oil', 'burn enemy', 'throw big stone', 'zap', 'zap'],
     ['steal fire', 'burn enemy', 'rain', 'volt', 'throw stone'],
     ['harvest spores', 'grow seeds', 'burn vines', 'throw big stone', 'reflect'],
-    ['break shell', 'spark crystal', 'blast crystal', 'steal fire', 'burn enemy'],
+    [
+      'break shell',
+      'spark crystal',
+      'blast crystal',
+      'throw big stone',
+      'steal fire',
+      'burn enemy',
+      'zap',
+      'zap',
+    ],
     ['steal fire', 'harvest spores', 'grow seeds', 'burn vines', 'rain', 'volt'],
     ['break shell', 'reflect', 'charge crystal', 'blast crystal', 'oil', 'fire enemy'],
-    ['take berry', 'feed mole', 'throw big stone', 'reverse', 'rain', 'volt'],
+    ['take berry', 'feed mole', 'throw big stone', 'rain', 'volt', 'zap', 'zap'],
     ['take berry', 'feed mole', 'take bell', 'ring bell', 'reflect', 'spark'],
-    ['take bell', 'ring bell', 'take flute', 'play flute', 'throw big stone'],
     [
+      'take flute',
+      'play flute',
+      'take bell',
+      'ring bell',
+      'throw big stone',
+      'fire enemy',
+      'zap',
+      'zap',
+    ],
+    [
+      'break shield',
+      'zap heart',
+      'zap heart',
+      'take bell',
+      'ring bell',
+      'zap heart',
+      'take bell',
+      'ring bell',
+      'zap heart',
       'steal fire',
-      'absorb',
       'break shell',
       'charge crystal',
       'blast crystal',
-      'zap heart',
-      'zap heart',
-      'take bell',
-      'ring bell',
-      'zap heart',
-      'take bell',
-      'ring bell',
-      'zap heart',
+      'harvest spores',
+      'grow seeds',
+      'burn vines',
+      'reflect',
+      'zap',
     ],
-    ['rain', 'take battery', 'overload', 'volt'],
-    ['burn barrel', 'push', 'rain', 'volt', 'throw big stone', 'zap', 'zap'],
-    ['rain', 'take battery', 'overload', 'volt', 'zap core', 'throw big stone'],
+    ['reverse belt', 'throw big scrap', 'take battery', 'overload', 'zap', 'zap', 'reflect'],
+    [
+      'slam piston',
+      'zap',
+      'throw scrap',
+      'burn barrel',
+      'blast barrel',
+      'vent steam',
+      'burn enemy',
+      'zap',
+      'zap',
+      'reflect',
+    ],
+    ['activate magnet', 'shoot', 'throw scrap', 'zap', 'zap', 'throw barrel'],
+    ['reverse fan', 'throw big scrap', 'burn enemy', 'zap', 'reflect'],
+    ['charge coil', 'take battery', 'vent steam', 'overload', 'throw big scrap', 'zap'],
+    ['activate magnet', 'drop press', 'throw big scrap', 'burn enemy', 'reverse fan', 'zap'],
+    [
+      'vent steam',
+      'reverse belt',
+      'drop press',
+      'charge coil',
+      'burn barrel',
+      'push',
+      'zap',
+      'shoot',
+      'fire enemy',
+      'push',
+      'throw big scrap',
+    ],
   ]
   assert.equal(routes.length, sim.waveCount)
   routes.forEach((route, i) => {
@@ -225,7 +277,7 @@ test('heavy hits juggle the same victim until the fourth contact, even without a
       assert.equal(a.kills, 0)
       assert.equal(a.phase, 'playing')
       assert.ok(a.hp > b.hp && a.y > b.y)
-      assert.ok(Math.abs(b.time - a.time - 0.125) <= 1 / hz + 0.002)
+      assert.ok(Math.abs(b.beat - a.beat - 0.25) <= 2.2 / hz + 0.002)
     }
     assert.ok(contacts[1].x > contacts[0].x && contacts[2].x < contacts[1].x)
     assert.equal(contacts[3].hp, 0)
@@ -242,8 +294,8 @@ test('each groove carries damage through its own final hit', () => {
       assert.equal(contacts.length, expected)
       counts.add(contacts.length)
       for (let i = 1; i < contacts.length; i++) {
-        const gap = contacts[i].time - contacts[i - 1].time
-        assert.ok(Math.abs(gap - 0.125) <= 1 / hz + 0.002)
+        const gap = contacts[i].beat - contacts[i - 1].beat
+        assert.ok(Math.abs(gap - 0.25) <= 2.2 / hz + 0.002)
         assert.ok(contacts[i - 1].hp > contacts[i].hp)
         assert.equal(contacts[i - 1].kills, 0)
       }
@@ -263,11 +315,18 @@ test('special crossings finish and carry the selected item', () => {
     [15, 'bell'],
     [16, 'battery'],
     [17, 'scrap'],
+    [18, 'scrap'],
+    [19, 'scrap'],
+    [20, 'battery'],
+    [21, 'scrap'],
   ]) {
     const result = sim.checkTransition(wave, 490, 60, item && 'take ' + item)
     assert.equal(result.phase, 'playing')
     assert.equal(result.wave, wave + 1)
-    assert.equal(result.music, wave >= 15 ? 'midnight-ember-falls' : 'spyboys')
+    assert.equal(
+      result.music,
+      wave === 21 ? 'chalk-six' : wave >= 15 ? 'midnight-ember-falls' : 'aether'
+    )
     if (item) assert.equal(result.held, item)
   }
 })
@@ -295,10 +354,10 @@ test('pushing a charge buys time without free damage, streaks or a permanent loc
 })
 
 test('reflection singles out the caster, respects wards and needs a collision for rush damage', () => {
-  const orb = sim.run(['reflect'], { wave: 6, seconds: 3, trace: true })
+  const orb = sim.run(['reflect'], { wave: 6, seconds: 21, trace: true })
   assert.equal(orb.damage, 3)
   assert.ok(!orb.foes.some((f) => f.role === 'hex'))
-  assert.equal(orb.remainingWards, 2)
+  assert.equal(orb.remainingWards, 1)
   assert.equal(sim.run(['reflect'], { wave: 15, seconds: 6 }).damage, 0)
   const collision = sim.run(['reflect'], { wave: 5, seconds: 6 })
   assert.equal(collision.damage, 4)
@@ -325,13 +384,126 @@ test('the audit flags long stalls and local exploits even with a failed first la
 })
 
 test('a battery can shield the player or short out a wet machine', () => {
-  const run = (commands) => sim.run(commands, { wave: 16, trace: true, seconds: 6 })
+  const run = (commands) => sim.run(commands, { wave: 22, trace: true, seconds: 8 })
   const drain = run(['take battery', 'drain battery'])
   assert.ok(drain.combos.includes('Backup power'))
   assert.equal(drain.held, undefined)
   const dry = run(['take battery', 'overload'])
-  const wet = run(['rain', 'take battery', 'overload'])
+  const wet = run(['vent steam', 'take battery', 'overload'])
   assert.ok(wet.combos.includes('Short circuit'))
   assert.ok(wet.damage > dry.damage)
   assert.equal(wet.held, undefined)
+})
+
+test('Blue Gate isolates the shield before an unshielded Old Timber walks in', () => {
+  const check = (seconds) =>
+    sim.run(['throw big stone'], { wave: 2, trace: true, seconds, wpm: 60 })
+  const start = check(2)
+  assert.equal(start.foes.length, 1)
+  assert.equal(start.foes[0].role, 'guard')
+  assert.equal(start.foes[0].guard, true)
+  const handoff = check(4.7)
+  assert.equal(handoff.win, false)
+  assert.equal(handoff.kills, 1)
+  assert.equal(handoff.foes.length, 1)
+  assert.equal(handoff.foes[0].role, 'oak')
+  assert.equal(handoff.foes[0].guard, false)
+  assert.equal(handoff.damage, 2)
+  assert.equal(handoff.foes[0].hp, 3)
+  assert.equal(check(9).win, true)
+})
+
+test('basic shots share fatigue across aliases, aimed shots and typo repairs', () => {
+  const r = sim.run(['zap', 'spark', 'shoot', 'zap at closest enemy', 'sparkk'], {
+    wave: 2,
+    trace: true,
+    seconds: 4,
+    wpm: 180,
+  })
+  assert.equal(r.casts, 2)
+  assert.equal(r.events[4].mana, 1)
+  assert.equal(r.events[4].streak, 2)
+  const shots = sim
+    .run(['zap'], { wave: 2, trace: true, seconds: 14, wpm: 120 })
+    .events.filter((e) => e.accepted)
+  assert.equal(shots.length, 4)
+  assert.ok(shots[2].at - shots[0].at >= 6)
+  assert.ok(shots[3].at - shots[0].at >= 12)
+})
+test('fatigue leaves emergency interception and crystal charging available', () => {
+  const orb = sim.run(['zap', 'zap', 'shoot orb'], { wave: 4, wpm: 120, trace: true, seconds: 2 })
+  assert.equal(orb.casts, 3)
+  assert.ok(orb.events[2].sparks < 1)
+  const crystal = sim.run(['zap', 'zap', 'break shell', 'charge crystal'], {
+    wave: 9,
+    wpm: 180,
+    trace: true,
+    seconds: 3,
+  })
+  assert.equal(crystal.casts, 4)
+  assert.ok(crystal.events[3].sparks < 1)
+})
+test('shield breaking and rapid zaps cannot carry the campaign', () => {
+  for (const wpm of [60, 120])
+    for (let wave = 5; wave <= sim.waveCount; wave++) {
+      const r = sim.run(['zap'], { wave, wpm, guard: true, seconds: 90 })
+      assert.equal(r.win, false, 'wave ' + wave + ' at ' + wpm)
+    }
+})
+
+test('rain damps direct fire without spreading it, but oil still ignites and wet ash sticks', () => {
+  const run = (route, seconds) => sim.run(route, { wave: 3, wpm: 90, seconds, trace: true })
+  assert.equal(run(['burn enemy'], 2.4).damage, 2)
+  const wet = run(['rain', 'burn enemy'], 3.3)
+  assert.equal(wet.damage, 1)
+  assert.equal(wet.foes.length, 3)
+  const oil = run(['rain', 'oil', 'burn enemy'], 4)
+  assert.ok(oil.combos.includes('Ignition'))
+  assert.equal(oil.kills, 3)
+  const ash = run(['rain', 'burn enemy', 'scatter ash'], 5)
+  assert.ok(ash.combos.includes('Sludge'))
+  assert.ok(ash.foes.every((f) => f.clamped))
+})
+test('rain feeds living vines in either casting order', () => {
+  const grow = ['harvest spores', 'grow seeds']
+  const run = (route) => sim.run(route, { wave: 8, wpm: 90, seconds: 5, trace: true })
+  const dry = run(grow).foes[0].rootSeconds
+  for (const route of [
+    ['rain', ...grow],
+    [...grow, 'rain'],
+  ]) {
+    const wet = run(route)
+    assert.ok(wet.combos.includes('Overgrowth'))
+    assert.ok(wet.foes[0].rootSeconds >= dry + 2.99)
+  }
+})
+
+test('oil only splashes the selected cluster and spends one barrel', () => {
+  const pour = (cmd) => sim.run([cmd], { wave: 5, trace: true, seconds: 4 })
+  const front = pour('oil')
+  assert.equal(front.casts, 1)
+  assert.deepEqual(
+    Array.from(front.foes, (f) => f.oiled),
+    [true, false, false]
+  )
+  assert.deepEqual(
+    Array.from(pour('oil at shield').foes, (f) => f.oiled),
+    [false, true, false]
+  )
+  const attack = sim.run(['oil', 'burn enemy'], { wave: 5, seconds: 4, trace: true })
+  assert.equal(attack.kills, 1)
+  assert.ok(attack.foes.some((f) => f.guard))
+})
+
+test('a lit cask detonates locally after six beats, even without a second command', () => {
+  const burn = (wave, seconds) =>
+    sim.run(['ignite barrel'], { wave, wpm: 60, trace: true, seconds })
+  assert.equal(burn(3, 4).damage, 0)
+  const r = burn(3, 7)
+  assert.equal(r.casts, 1)
+  assert.equal(r.kills, 3)
+  assert.ok(r.combos.includes('Three for one'))
+  const missed = burn(17, 7)
+  assert.equal(missed.casts, 1)
+  assert.equal(missed.damage, 0)
 })

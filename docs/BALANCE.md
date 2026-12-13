@@ -1,5 +1,6 @@
 # Combat balance simulator
 
+See the [campaign pacing audit](PACING.md) for opening timings and proposed encounter changes.
 Use Node 22 from the project directory. No dependencies are required.
 
 ```sh
@@ -16,6 +17,8 @@ node --test
 
 ## Short-loop audit
 
+On waves with a ward, the audit also retries each single word with automatic shield breaking. Look for `guard: true` in the output. To reproduce the rapid-shot strategy, run `node scripts/balance.js --replay=zap --guard --wave=7 --wpm=120`. The trace includes remaining shot charges after each attempt.
+
 The default search also checks individual one-word commands and ordered pairs of commands available without ground items, including reactions to projectiles and charges. Use `--audit` for a standalone sweep of all ordered pairs in the one-word candidate set. Use `--wave=8` to focus on one encounter, or `--json` to inspect trial records.
 
 The audit measures each wave separately. It tests single commands across three layouts at the requested speed and 20 WPM above and below it. A pair must first clear or survive the selected wave on layout zero at the requested speed before the other trials run. This screening can miss timing-specific pairs. A stall means surviving 90 seconds with enemies still alive. It does not prove indefinite survival. A perfect clear or untouched stall means the player never lost a heart. The free flag means the parser recognized each word with only an enemy, rush and orb present. Some words need those threats to appear.
@@ -26,7 +29,7 @@ The audit measures each wave separately. It tests single commands across three l
 2. Merge similar positions within each depth using bucketed timing and positions alongside combat and material state. Keep 12 branches for up to five casts by default. Half the slots favor high scores and the rest favor different verbs and material configurations. The score rewards damage, kills, survival and fast clears. It charges for keys and consumed resources.
 3. Extract repeating prefixes and partial paths. Separately try each opening cast with the shortest form of each new action it unlocks. This catches harmless setups whose payoff might otherwise get pruned. Keep timing variants because more enemies can enter range during a longer phrase.
 4. Replay each loop blindly and with a rule that types `break shield` whenever a ward is available before the next command. Screening uses the best score across originating waves. Promote up to 12 distinct openers each for singles, newly unlocked pairs, other pairs and longer loops. Test those on layout one across all waves and advance up to three per group by mean score.
-5. Replay finalists with both policies across all eighteen waves, three layouts and three typing speeds (default 40, 60 and 80 WPM). Rank by wins, then perfect clears, then mean score. JSON includes screening scores, cross-wave scores and individual final trials. Use `--matrix` with a replay to bypass pruning for a known strategy.
+5. Replay finalists with both policies across all campaign waves, three layouts and three typing speeds (default 40, 60 and 80 WPM). Rank by wins, then perfect clears, then mean score. JSON includes screening scores, cross-wave scores and individual final trials. Use `--matrix` with a replay to bypass pruning for a known strategy.
 
 ## Interpreting results
 

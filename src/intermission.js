@@ -41,7 +41,7 @@ function legacyList() {
       .join('')
   )
 }
-function showIntermission() {
+function showIntermission(onContinue, spectator = false) {
   const view = $('intermission')
   const choices = $('gifts')
   const next = $('nextWorld')
@@ -49,16 +49,23 @@ function showIntermission() {
   const available = Object.keys(legacies).filter((id) => !unlocked.has(id))
   const previousVolume = track.volume
   track.volume = previousVolume * 0.38
-  let pick = null,
-    claimed = false
-  $('scoreline').innerHTML = [
+  let pick = null
+  const stats = [
     [kills, 'Defeated'],
     [casts, 'Spells cast'],
     [progress.combos.size, 'Combos'],
     [bestStreak, 'Best streak'],
     [typing.average, 'Avg WPM'],
   ]
-    .map(([n, label]) => '<div><strong>' + n + '</strong>' + label + '</div>')
+  $('scoreline').innerHTML = stats
+    .map(
+      ([n, label]) =>
+        '<div><strong aria-hidden="true">0</strong><span class="scoreValue">' +
+        n +
+        ' </span>' +
+        label +
+        '</div>'
+    )
     .join('')
   const line = progress.comeback
   const best = [...progress.combos].slice(-3)
@@ -68,9 +75,11 @@ function showIntermission() {
       ? 'Set list   ✦   ' + best.join('   ·   ')
       : 'The Thorn Throne stands empty.'
   prompt.textContent = available.length ? 'Choose a permanent perk' : 'All permanent perks unlocked'
-  $('saveNote').textContent = available.length
-    ? 'Yours for this run and future runs in this browser.'
-    : 'Your forest perks will carry into the Ironworks.'
+  $('saveNote').textContent = spectator
+    ? 'Spectator run · perks will not be saved.'
+    : available.length
+      ? 'Yours for this run and future runs in this browser.'
+      : 'Your forest perks will carry into the Ironworks.'
   choices.replaceChildren()
   next.disabled = !!available.length
   for (const [i, id] of available.entries()) {
@@ -87,26 +96,26 @@ function showIntermission() {
       desc
     button.setAttribute('aria-pressed', 'false')
     button.onclick = () => {
-      if (claimed) return
+      if (!view.open) return
       pick = id
       for (const b of choices.children) b.setAttribute('aria-pressed', String(b === button))
       next.disabled = false
+      prompt.textContent = title + ' selected'
+      $('saveNote').textContent = 'Press Enter to claim this perk and enter the Ironworks.'
+      next.scrollIntoView({ block: 'nearest' })
       note([523, 659, 784][i], 0.32, 0.055)
     }
     choices.append(button)
   }
   next.onclick = () => {
     if (!view.open || next.disabled) return
-    if (pick && !claimed) {
-      claimed = true
-      if (!unlockLegacy(pick)) {
-        $('saveNote').textContent =
-          'Storage is unavailable. Your perk lasts until you reload this page.'
-        for (const b of choices.children) b.disabled = true
-        return
-      }
-    }
+    next.disabled = true
+    // unlockLegacy has already granted the perk in memory if persistence failed.
+    const saved = !pick || (spectator ? unlocked.add(pick) : unlockLegacy(pick))
+    tally = null
     view.close()
+    onContinue()
+    if (!saved) tell('Perk active until reload · storage unavailable')
     track.volume = previousVolume
     input.focus()
     syncMusic()
@@ -114,6 +123,14 @@ function showIntermission() {
   }
   view.oncancel = (e) => e.preventDefault()
   view.showModal()
+  tally = {
+    start: performance.now(),
+    beat: secondsPerBeat() * 1000,
+    values: stats.map(([n]) => n),
+    nodes: $('scoreline').querySelectorAll('strong'),
+    reduced: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  }
+  updateTally(tally.start)
   if (available.length) $('victoryTitle').focus()
   view.scrollTop = 0
 }
@@ -129,4 +146,21 @@ function intermissionKey(e) {
     } else if (e.target.closest('#gifts button[aria-pressed="false"]')) e.target.click()
     else $('nextWorld').click()
   }
+}
+
+let tally = null
+function updateTally(now) {
+  if (!tally) return
+  const { start, beat, values, nodes, reduced } = tally
+  const elapsed = (now - start) / beat
+  nodes.forEach((node, i) => {
+    const t = reduced ? 1 : Math.max(0, Math.min(1, (elapsed - i * 0.35) / 2.5))
+    const value = String(t === 1 ? values[i] : Math.floor(values[i] * (1 - (1 - t) ** 3)))
+    if (node.textContent !== value) node.textContent = value
+    if (t === 1 && !node.classList.contains('landed')) {
+      node.classList.add('landed')
+      if (!reduced && values[i]) note([294, 370, 440, 587, 740][i], 0.25, 0.029)
+    }
+  })
+  if (reduced || elapsed >= 2.5 + (values.length - 1) * 0.35) tally = null
 }

@@ -29,6 +29,7 @@ function strike(f, damage, color, recoil, heavy, volley = {}) {
   f.flurry = {
     x: f.x,
     y: f.y,
+    fireGroup: volley.element === 'fire' ? (volley.fireGroup ??= { kills: 0 }) : null,
     start: musicTime,
     delays: fillDelays(musicTime, song, volley.pattern),
     index: 0,
@@ -79,13 +80,18 @@ function connectStrike(f) {
   if (f.hp <= 0) {
     fall(f, true)
     kills++
+    if (h.fireGroup && ++h.fireGroup.kills === 3) {
+      float(Math.min(f.x, 1180), -295, 'Triple knockout!', gold)
+      combo('Three for one', 'Defeat three enemies with one burst of fire')
+    }
     burst(x, y, 48, '#ffc973', 480)
   } else {
     f.vy = f.boss ? -130 : -310
     if (f.role === 'moth') f.vy = 0
     if (f.boss && f.act < 3 && f.hp <= (f.max * (3 - f.act)) / 3) {
       f.act++
-      f.eclipse = f.act === 2 ? 8 : 6
+      f.eclipse = f.act === 2 ? 11 : 6
+      if (f.act === 2 && orb) clearOrb()
       f.x = Math.max(1070, f.x)
       f.slow = 0
       if (!graph.select('bell').length) graph.add('bell', 423, { falling: true, lift: 280 })

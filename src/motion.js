@@ -73,6 +73,15 @@ function walkDistance() {
   return spacing * (u - Math.sin(u * 2 * Math.PI) * 0.11) + Math.sin(u * Math.PI) * 70
 }
 function moveCamera(dt) {
+  if (phase === 'curtain') {
+    const d = progress.finale
+    if (d && !d.reduced) {
+      const blend = 1 - Math.exp(-dt * 5)
+      camera += (d.x - 720 - camera) * blend
+      zoom += (1.17 - zoom) * blend
+    }
+    return
+  }
   if (crossing()) {
     const step = Math.floor(transition * 6)
     transition = Math.min(1, transition + dt / 3)
@@ -225,6 +234,17 @@ function shove(f, amount) {
   f.flash = 0.22
 }
 function fall(f, launch = false) {
+  if (f.boss) {
+    progress.finale = {
+      x: f.x,
+      y: f.y || 0,
+      beat: 0,
+      last: musicTime,
+      step: 0,
+      reduced: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    }
+    return
+  }
   dead.push({
     role: f.role,
     boss: f.boss,
@@ -252,6 +272,7 @@ function moveFoe(f, dt) {
     }
   }
   if (
+    f.sniffing ||
     f.frozen ||
     f.reversed ||
     f.recoil > 20 ||
@@ -327,6 +348,12 @@ function drawFoe(f, w) {
     ctx.translate(x, cy)
     ctx.rotate(f.flurry.tilt || 0)
     ctx.translate(-x, -cy)
+  }
+  if (f.sniffing && !f.flurry && !f.frozen && !f.reversed) {
+    const sniff = Math.max(0, Math.sin(beatAt(musicTime) * Math.PI)) * Math.sin(time * 16)
+    ctx.translate(x, y)
+    ctx.rotate(0.065 * sniff)
+    ctx.translate(-x, -y)
   }
   if (f.reversed) {
     ctx.translate(x * 2, 0)
@@ -547,5 +574,122 @@ function drawHeart(x, y) {
   ctx.fill()
   ctx.stroke()
   glow(-4, -6, 9, '#fff6b8')
+  ctx.restore()
+}
+
+// The last chord. Follow the actual song clock, including hit-stop and loops.
+function stepFinale(dt) {
+  const d = progress.finale
+  const delta = beatAt(musicTime) - beatAt(d.last)
+  d.beat += delta >= 0 && delta < 1 ? delta : dt / secondsPerBeat()
+  d.last = musicTime
+  const solo = phase === 'curtain'
+  const step = Math.floor(d.beat)
+  if (step > d.step && step <= 3) {
+    d.step = step
+    const breakApart = step === 3
+    const y = breakApart ? -190 : -112
+    strikeSound(breakApart ? 3 : step - 1)
+    note([0, 146.83, 220, 293.66][step], 0.54, 0.063, breakApart ? 55 : 82)
+    if (breakApart)
+      for (const [i, pitch] of [294, 440, 587, 740, 880].entries())
+        note(pitch, 0.92, 0.047, pitch, (i * secondsPerBeat()) / 4)
+    if (!d.reduced) {
+      if (solo) shake = breakApart ? 14 : 5
+      effects.push({
+        ring: true,
+        x: d.x,
+        y,
+        color: breakApart ? cyan : gold,
+        size: solo && breakApart ? 610 : 190,
+        age: 0,
+        life: 0.65,
+      })
+      burst(d.x, y, breakApart ? 108 : 26, breakApart ? cyan : gold, breakApart ? 590 : 225)
+    }
+  }
+  if (d.beat >= (d.reduced ? 1.5 : 5)) progress.finale = null
+}
+function drawFinale(ground) {
+  const d = progress.finale,
+    b = d.beat,
+    x = d.x
+  const solo = phase === 'curtain'
+  const clamp = (v) => Math.min(1, Math.max(0, v))
+  const rise = clamp(b - 2),
+    split = clamp((b - 3) / 2)
+  const y = d.y * (1 - clamp(b) ** 2) - 78 * rise * rise
+  const pulse = Math.pow(1 - (b % 1), 3)
+  ctx.save()
+  if (d.reduced) {
+    ctx.globalAlpha = clamp(1 - b / 1.5)
+    pose('elder', 11, x, d.y, 298)
+    ctx.restore()
+    return
+  }
+  if (solo) {
+    ctx.fillStyle = 'rgba(16,3,33,' + 0.55 * clamp(b) * (1 - split) + ')'
+    ctx.fillRect(camera - 100, -ground - 100, 1640, H + 200)
+  }
+  ctx.translate(x, y)
+  if (b < 3) {
+    ctx.save()
+    ctx.rotate(0.045 * Math.sin(b * 10) * pulse)
+    ctx.filter = 'brightness(' + (1 + 0.65 * pulse + rise * 1.6) + ')'
+    pose('elder', 11, 0, 0, 298)
+    ctx.restore()
+    // Branching seams run from the exposed heart into the antlers.
+    ctx.strokeStyle = '#ffec9b'
+    ctx.shadowColor = '#ff7e29'
+    ctx.shadowBlur = 10
+    ctx.lineWidth = 2 + 2 * pulse
+    for (let j = 0; j < 7; j++) {
+      const a = j * 2.4
+      ctx.beginPath()
+      ctx.moveTo(0, -116)
+      for (let k = 1; k <= Math.floor(4 * b); k++) {
+        const r = k * 10
+        ctx.lineTo(Math.cos(a) * r + Math.sin(k * 21 + j) * 7, -116 + Math.sin(a) * r)
+      }
+      ctx.stroke()
+    }
+    ctx.shadowBlur = 0
+  } else {
+    // Keep the original painted bark on each falling fragment.
+    const img = images['elder-sheet']
+    if (img.naturalWidth)
+      for (let i = 0; i < 36; i++) {
+        const u = i % 6,
+          v = Math.floor(i / 6),
+          a = i * 2.4
+        ctx.save()
+        ctx.globalAlpha = (1 - split) ** 2
+        ctx.translate(
+          (u - 2.5) * 60 + split * (Math.cos(a) * 145 + 70 * (u - 2.5)),
+          (v + 0.5) * 60 - 298 + split * (Math.sin(a) * 210 - 280) + 580 * split * split
+        )
+        ctx.rotate(split * Math.sin(a) * 6)
+        ctx.drawImage(img, 3 * 362 + u * 60, 2 * 362 + v * 60, 60, 60, -30, -30, 60, 60)
+        ctx.restore()
+      }
+  }
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.globalAlpha = 1 - split
+  glow(0, -116, 50 + 40 * pulse + rise * 84, b < 3 ? '#ff8b38' : '#78ffe2')
+  if (b > 2) {
+    const width = rise * (1 - split) ** 2
+    ctx.fillStyle = '#ffefb2'
+    ctx.fillRect(-6 * width, -ground, 12 * width, ground - y)
+    for (let i = 0; i < 28; i++) {
+      const a = i * 2.4 + b * 0.38
+      const r = (solo ? 330 : 155) * (b < 3 ? 1 - rise : split) * (0.6 + (i % 4) * 0.14)
+      const sx = r * Math.cos(a),
+        sy = -116 + r * 0.56 * Math.sin(a) - split * 105
+      glow(sx, sy, 19, '#ffb747')
+      ctx.fillStyle = '#ffedaf'
+      ctx.font = '25px Georgia'
+      ctx.fillText(i % 2 ? '♪' : '♫', sx, sy)
+    }
+  }
   ctx.restore()
 }

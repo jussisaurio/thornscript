@@ -82,6 +82,8 @@ function useRelic(verb, o, friend) {
     releaseFriend(friend)
     float(friend.x, friend.y - 167, '♥', '#ff90a6')
     if (friend.role === 'mole') {
+      const hiddenGuard = foes.find((f) => f.waiting && f.guard)
+      if (hiddenGuard) hiddenGuard.undermined = true
       for (const f of nearby) {
         f.guard = false
         f.slow = 4

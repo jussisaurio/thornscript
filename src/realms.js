@@ -14,7 +14,7 @@ function drawRealm(id, g) {
     const boss = foes.find((f) => f.boss)
     const act = boss?.act || 1
     if (boss?.eclipse > 0) {
-      const cover = 1 - boss.eclipse / (act === 2 ? 8 : 6)
+      const cover = 1 - boss.eclipse / (act === 2 ? 11 : 6)
       ctx.fillStyle = 'rgba(25,2,38,' + (0.24 + 0.46 * cover) + ')'
       ctx.fillRect(-6, -6, 1452, H + 12)
       ctx.save()
@@ -177,7 +177,7 @@ function drawCrossing(kind, g) {
 function drawEclipse(f, g) {
   ctx.save()
   if (f.eclipse > 0) {
-    const fraction = f.eclipse / (f.act === 2 ? 8 : 6)
+    const fraction = f.eclipse / (f.act === 2 ? 11 : 6)
     ctx.save()
     ctx.translate(178, -85)
     ctx.globalAlpha = 0.28

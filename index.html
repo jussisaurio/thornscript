@@ -56,7 +56,7 @@
         <button id="guide" title="Spellbook (Tab)">
           <svg><use href="#book" /></svg><span>Spellbook</span>
         </button>
-        <button id="music" aria-label="Music" aria-pressed="true" title="Music · Spyboys From Hell">
+        <button id="music" aria-label="Music" aria-pressed="true" title="Music · Aether">
           <svg viewBox="0 0 24 24">
             <path d="M9 17V5L20 3V15M9 9L20 7" />
             <g fill="currentColor">
@@ -76,16 +76,31 @@
     <footer>
       <div id="notice" role="status"></div>
       <div class="cast">
-        <svg><use href="#star" /></svg
-        ><input
-          id="words"
-          spellcheck="false"
-          autocomplete="off"
-          autocapitalize="off"
-          aria-label="Spell"
-          maxlength="48"
-          placeholder="Type a spell…"
-        /><button id="enter">Cast <kbd>↵</kbd></button>
+        <div
+          id="sparkMeter"
+          role="meter"
+          aria-label="Basic shots"
+          aria-valuemin="0"
+          aria-valuemax="2"
+          aria-valuenow="2"
+          hidden
+        >
+          ⚡
+        </div>
+        <svg><use href="#star" /></svg>
+        <div class="incantation">
+          <input
+            id="words"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            aria-label="Spell"
+            maxlength="48"
+            placeholder="Type a spell…"
+          />
+          <div id="ink" aria-hidden="true"></div>
+        </div>
+        <button id="enter">Cast <kbd>↵</kbd></button>
       </div>
       <div id="tips">
         <span id="clue" aria-live="polite"></span
@@ -143,6 +158,8 @@
     <script src="src/heckles.js"></script>
     <script src="src/intermission.js"></script>
     <script src="src/perks.js"></script>
+    <script src="src/players.js"></script>
+    <script src="src/spectator.js"></script>
     <script src="src/game.js"></script>
   </body>
 </html>

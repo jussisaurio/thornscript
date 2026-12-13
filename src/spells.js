@@ -8,6 +8,10 @@ for (const [word, synonyms] of Object.entries(vocabulary.reviewed))
   for (const key of synonyms.split(' ')) if (!canonical.has(key)) canonical.set(key, word)
 
 const materials = {
+  magnet: [],
+  fan: [],
+  coil: [],
+  factory: [],
   belt: [],
   valve: [],
   piston: [],
@@ -50,7 +54,7 @@ const rules = [
   ['shatter', ['conductor'], 'Shower foes with fragments'],
   ['shoot', ['incoming'], 'Destroy an incoming projectile'],
   ['reflect', ['charging'], 'Reverse a charge'],
-  ['pour', ['container'], 'Coat enemies in oil'],
+  ['pour', ['container'], 'Splash the target and nearby enemies with oil'],
   ['clear', ['storm'], 'Disperse the storm'],
   ['freeze', ['incoming'], 'Solidify a curse into a boulder'],
   ['shatter', ['brittle'], 'Break a ward, frozen enemy or enlarged object'],
@@ -133,6 +137,7 @@ class SpellGraph {
       }
       for (const obj of this.select(tag)) {
         if (verb === 'spark' && obj.charged) continue
+        if (verb === 'pour' && obj.burning) continue
         if ((verb === 'grow' && obj.big) || (verb === 'break' && obj.shard)) continue
         if ((verb === 'burn' && obj.burning) || (tag === 'hot' && obj.burning)) continue
         const base = verb + ' ' + obj.noun
@@ -171,6 +176,51 @@ class SpellGraph {
     const belt = this.select('belt')[0],
       valve = this.select('valve')[0],
       piston = this.select('piston')[0]
+    for (const [noun, verb, command, description, extras] of [
+      [
+        'magnet',
+        'magnetize',
+        'activate magnet',
+        'Gather metal under the crane',
+        [
+          'magnetize',
+          'magnetize enemy',
+          'magnetize magnet',
+          'power magnet',
+          'spark magnet',
+          'turn magnet',
+          'call magnet',
+        ],
+      ],
+      [
+        'fan',
+        'draft',
+        'reverse fan',
+        'Turn the draft against airborne threats',
+        ['push fan', 'turn fan', 'power fan', 'spark fan', 'spin fan', 'start fan'],
+      ],
+      [
+        'coil',
+        'arc',
+        'charge coil',
+        'Discharge through wet machinery',
+        [
+          'spark coil',
+          'overload coil',
+          'lightning coil',
+          'power coil',
+          'turn coil',
+          'fire coil',
+          'burn coil',
+        ],
+      ],
+    ]) {
+      const target = this.select(noun)[0]
+      if (!target) continue
+      const phrase = this.normalize(command)
+      emit(phrase, verb, target, description)
+      for (const text of [noun, 'activate ' + noun, ...extras]) alias(this.normalize(text), phrase)
+    }
     if (belt) {
       emit('reverse belt', 'backdrive', belt, 'Reverse the conveyor')
       emit('jam gears', 'jam', belt, 'Seize the drive and pin grounded machines')
@@ -215,6 +265,7 @@ class SpellGraph {
     alias('grow shield', 'grow crystal')
     alias('lightning crystal', 'spark crystal')
     if (this.select('sun').some((s) => !s.dry)) emit('call rain', 'rain', null, 'Summon a storm')
+    alias('fan ash', 'scatter ash')
     alias('rain', 'call rain')
     alias('call sun', 'clear rain')
     alias('sun', 'clear rain')
@@ -351,8 +402,90 @@ class SpellGraph {
     return words.join(' ')
   }
   unavailable(str) {
-    const base = this.normalize(str).split(' at ')[0]
-    if (/^(feed|ring|play|eat berry)/.test(base)) return 'Pick up the right item first'
+    return this.failure(str).message
+  }
+  failure(str) {
+    const command = str
+      .trim()
+      .toLowerCase()
+      .replace(/^pick[ -]?up$/, 'take')
+    const [base, aim] = this.normalize(command).split(' at ')
+    const reason = this.missingRequirement(base)
+    if (reason) return { message: reason }
+    const options = this.choices()
+    const action = options.get(base)
+    if (action && aim !== undefined) {
+      if (!aim) return { message: 'Aim at what?' }
+      if (!aimed(action, 'nearest')) return { message: 'That spell cannot be aimed' }
+      return { message: 'Unknown target “' + aim + '”', unknown: true }
+    }
+    const [verb, ...args] = base.split(' ')
+    const raw =
+      str
+        .toLowerCase()
+        .trim()
+        .split(/\s+(?:at|toward|towards|into)\s+/)[0]
+        .match(/[a-z-]+/g) || []
+    const first = raw[0] || ''
+    const noun = args.at(-1)
+    const name = raw.at(-1) || noun
+    const label = first === 'pick' && raw[1] === 'up' ? 'pick up' : first
+    const possible =
+      (verb === 'reflect' && options.has('reverse belt')) ||
+      [...options.keys()].some((s) => s.startsWith(verb + ' '))
+    if (!first) return { message: 'Try an action and an object', unknown: true }
+    if (verb === 'drop' && !this.select('held').length) return { message: 'Your hands are empty' }
+    if (!args.length && Object.hasOwn(materials, verb) && !['fire', 'rain', 'sun'].includes(verb))
+      return { message: 'What do you want to do with ' + first + '?' }
+    if (
+      !possible &&
+      !canonical.has(first) &&
+      !['shoot', 'plant', 'set', 'pick', 'reverse'].includes(first)
+    ) {
+      return {
+        message:
+          noun && Object.hasOwn(materials, noun)
+            ? 'Cannot “' + first + '” ' + name + ' · unknown action'
+            : 'Unknown action “' + first + '”',
+        unknown: true,
+      }
+    }
+    if (!args.length)
+      return {
+        message: possible
+          ? label[0].toUpperCase() + label.slice(1) + ' what?'
+          : 'Nothing to ' + label,
+      }
+    if (verb === 'reflect' && ['orb', 'rush'].includes(noun))
+      return { message: noun === 'rush' ? 'Nobody is charging' : 'No incoming projectile' }
+    if (noun === 'orb' && ['absorb', 'shoot'].includes(verb))
+      return { message: 'No incoming projectile' }
+    if (Object.hasOwn(materials, noun)) {
+      const objects = this.select(noun)
+      if (!objects.length) return { message: 'No ' + name + ' here' }
+      if (verb === 'take') {
+        if (objects.some((o) => o.held)) return { message: 'Already carrying ' + name }
+        if (objects.every((o) => o.burning)) return { message: 'Too hot to pick up' }
+      }
+      if (verb === 'burn' && objects.every((o) => o.burning)) return { message: 'Already burning' }
+      if ((verb === 'burn' || args.includes('burning')) && !this.select('hot').length)
+        return { message: 'No flame left to draw from' }
+      if (verb === 'grow' && objects.every((o) => o.big)) return { message: 'Already enlarged' }
+      if (verb === 'blast' && objects.some((o) => o.noun === 'crystal' && !o.charged))
+        return { message: 'The crystal needs a charge' }
+    } else if (!this.recognizesWord(noun))
+      return { message: 'Unknown object “' + name + '”', unknown: true }
+    return { message: 'Cannot ' + label + ' ' + name }
+  }
+  missingRequirement(base) {
+    if (['oil', 'oil enemy', 'pour oil', 'pour barrel', 'pour drum'].includes(base)) {
+      const containers = this.select('container')
+      if (!containers.length) return 'No oil barrel here'
+      if (containers.every((o) => o.burning)) return 'Already lit · stand back'
+    }
+    if (this.index.has('factory') && /^(?:call )?(?:rain|sun|lightning|freeze)(?: |$)/.test(base))
+      return 'No sky in here · look for steam'
+    if (/^(feed|ring|play|eat berry)\b/.test(base)) return 'Pick up the right item first'
     if (['rain', 'call rain'].includes(base))
       return this.select('rain').length ? 'Already raining' : 'No moisture left in this clearing'
     if (base === 'shatter enemy' && !this.select('frozen').length)
@@ -364,7 +497,13 @@ class SpellGraph {
     )
       return 'Lightning needs a storm'
     if (base === 'burn enemy' && !this.select('hot').length) return 'No flame left to draw from'
-    return 'Unknown spell · Tab opens the spellbook'
+  }
+  // Vocabulary survives scene changes, including target names like “caster”.
+  recognizesWord(word) {
+    const key = word.toLowerCase()
+    return (
+      /^[a-z]+(?:-[a-z]+)*$/.test(key) && (canonical.has(key) || !!aimed({ verb: 'throw' }, key))
+    )
   }
   resolve(str) {
     const key = this.normalize(str)
@@ -376,7 +515,10 @@ class SpellGraph {
 }
 // Preserve role names before the general noun dictionary collapses them to 'enemy'.
 function aimed(action, aim) {
-  if (!['throw', 'spark', 'lightning'].includes(action.verb) && action.phrase !== 'burn enemy')
+  if (
+    !['throw', 'spark', 'lightning', 'pour'].includes(action.verb) &&
+    action.phrase !== 'burn enemy'
+  )
     return
   const label = aim.replace(/ (enemy|foe|monster|imp|beast)$/, '')
   let selector

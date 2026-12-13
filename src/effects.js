@@ -89,7 +89,7 @@ function updateEffects(dt) {
       effects.splice(i, 1)
       continue
     }
-    if (p.ring || p.bolt || p.beam || p.slash) continue
+    if (p.pour || p.ring || p.bolt || p.beam || p.slash) continue
     p.x += p.vx * dt
     p.y += p.vy * dt
     const drag = Math.exp(-dt * 3)
@@ -108,6 +108,10 @@ function renderEffects() {
       k = 1 - t
     ctx.globalCompositeOperation = p.chunk ? 'source-over' : 'lighter'
     ctx.globalAlpha = k
+    if (p.pour) {
+      drawPour(p, t)
+      continue
+    }
     if (p.slash) {
       ctx.save()
       ctx.translate(p.x, p.y)
@@ -178,5 +182,106 @@ function renderEffects() {
       glow(p.x, p.y, p.r * 3, p.color)
     }
   }
+  ctx.restore()
+}
+
+// The same enamel seal identifies both the oak cask and the factory drum.
+function oilMark(scale) {
+  ctx.save()
+  ctx.scale(scale, scale)
+  ctx.rotate(Math.PI / 4)
+  ctx.fillStyle = '#241426'
+  ctx.fillRect(-16, -16, 32, 32)
+  ctx.fillStyle = '#ffae20'
+  ctx.fillRect(-14, -14, 28, 28)
+  ctx.fillStyle = '#ffe368'
+  ctx.fillRect(-12, -12, 24, 24)
+  ctx.rotate(-Math.PI / 4)
+  ctx.fillStyle = '#160f20'
+  ctx.beginPath()
+  ctx.moveTo(0, -14)
+  ctx.bezierCurveTo(-3, -8, -18, 9, 0, 12)
+  ctx.bezierCurveTo(18, 9, 3, -8, 0, -14)
+  ctx.fill()
+  leafOval(-4, 3, 1.3, 3, 0.3, '#fff5b4')
+  ctx.restore()
+}
+
+function drawPour(p, t) {
+  ctx.save()
+  ctx.globalCompositeOperation = 'source-over'
+  const dir = p.targets[0].x >= p.x ? 1 : -1
+  const tip = Math.min(1, t * 3.5)
+  const angle = dir * tip * 1.94
+  const y = p.y - 95 * Math.sin(tip * 1.57)
+  const x = p.x + dir * tip * 28
+  ctx.globalAlpha = Math.min(1, (1 - t) * 4)
+  const lipX = x + Math.sin(angle) * p.w * 0.43,
+    lipY = y - Math.cos(angle) * p.w * 0.43
+  if (t > 0.16) {
+    for (const f of p.targets) {
+      const endX = f.x,
+        endY = f.y - 62
+      const start = Math.max(0, (t - 0.6) / 0.36),
+        end = Math.min(1, (t - 0.16) / 0.29)
+      if (start >= end) continue
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      for (let i = 0; i <= 20; i++) {
+        const u = start + ((end - start) * i) / 20
+        ctx.lineTo(lipX + (endX - lipX) * u, lipY + (endY - lipY) * u - 340 * u * (1 - u))
+      }
+      for (const [w, color] of [
+        [15, '#ed9f3c'],
+        [12, '#150e24'],
+        [3, '#674372'],
+      ]) {
+        ctx.lineWidth = w
+        ctx.strokeStyle = color
+        ctx.stroke()
+      }
+      if (end === 1) {
+        for (let i = 0; i < 16; i++) {
+          const a = i * 2.4,
+            r = (((t - 0.45) * 2 + i * 0.13) % 1) * 70
+          leafOval(
+            endX + r * Math.cos(a),
+            endY + r * Math.sin(a) + r * r * 0.009,
+            4,
+            7,
+            a,
+            '#26112f'
+          )
+        }
+      }
+    }
+  }
+  sprite(p.noun, x, y + p.w * 0.5, p.w, angle)
+  ctx.restore()
+}
+
+function drawFuse(x, y, w, t) {
+  ctx.save()
+  const pulse = 0.5 + 0.5 * Math.cos(t * 12 * Math.PI)
+  const r = w * 0.58
+  const spread = ctx.createLinearGradient(x - blastRadius, 0, x + blastRadius, 0)
+  spread.addColorStop(0, '#ff591a55')
+  spread.addColorStop(0.5, '#ffdb68cc')
+  spread.addColorStop(1, '#ff591a55')
+  ctx.fillStyle = spread
+  ctx.fillRect(x - blastRadius, y - 9, blastRadius * 2, 3 + 3 * pulse)
+  ctx.translate(x, y - w * 0.55)
+  ctx.lineWidth = 7
+  ctx.strokeStyle = '#391321'
+  ctx.beginPath()
+  ctx.arc(0, 0, r, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.lineWidth = 4
+  ctx.strokeStyle = t > 0.65 ? '#ff461a' : '#ffe66e'
+  const a = -Math.PI * 0.5 + Math.PI * 2 * t
+  ctx.beginPath()
+  ctx.arc(0, 0, r, a, 1.5 * Math.PI)
+  ctx.stroke()
+  glow(Math.cos(a) * r, Math.sin(a) * r, 16 + 18 * pulse, '#ffcc39')
   ctx.restore()
 }

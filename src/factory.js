@@ -150,7 +150,9 @@ function hydraulic(x, y, width, light, lit) {
   ctx.restore()
 }
 function driveWorks(id, g, beat, color, p) {
-  const spin = (beat * Math.PI) / 8
+  // The rear line is scenery. Only the working conveyor needs to show speed.
+  const sceneryBeat = reduceFactoryMotion?.matches ? 0 : beat * 0.5
+  const spin = (sceneryBeat * Math.PI) / 8
   const pan = phase === 'walking' ? 0 : camera
   ctx.save()
   ctx.translate(-pan * 0.42, 0)
@@ -176,7 +178,7 @@ function driveWorks(id, g, beat, color, p) {
     alloy(x - 6, -4, 12, g * 0.53, true)
   }
   ctx.globalAlpha = 0.7
-  rollerLine(-90, g * 0.48, 1680, beat * 37, color, id === 5 ? 0.09 : -0.069, id === 5)
+  rollerLine(-90, g * 0.48, 1680, sceneryBeat * 37, color, id === 5 ? 0.09 : -0.069, id === 5)
   ctx.globalAlpha = 1
   // Reciprocating rams run in opposition across the shop.
   for (const [i, x] of (id === 5
@@ -189,18 +191,12 @@ function driveWorks(id, g, beat, color, p) {
     hydraulic(x, g * (0.24 + 0.24 * cycle ** 3), id === 5 ? 134 : 104, color, false)
   }
   ctx.translate(-pan * 0.23, 0)
-  rollerLine(-80, g * 0.69, 1620, -beat * 65, color, 0.016, id === 5)
-  const haze = ctx.createLinearGradient(0, g * 0.25, 0, g)
-  haze.addColorStop(0, '#09162a18')
-  haze.addColorStop(0.68, ['#08417078', '#55143377', '#32135a80'][id - 4])
-  haze.addColorStop(1, '#0c10217a')
-  ctx.fillStyle = haze
-  ctx.fillRect(-120, -10, 1680, g + 10)
+  rollerLine(-80, g * 0.69, 1620, -sceneryBeat * 65, color, 0.016, id === 5)
   for (const side of [-1, 1]) {
     const x = side < 0 ? -42 : 1482,
       y = g * 0.63
     const radius = id === 6 ? 231 : 174
-    const a = side * (p ? p.travel / -102 : spin)
+    const a = side * spin
     cog(x, y, radius, a, color, 24)
     cog(x - side * radius * 1.13, y - radius * 0.94, radius * 0.5, -2 * a + 0.13, color, 12)
     const cx = x + radius * 0.53 * Math.cos(a),
@@ -215,7 +211,23 @@ function driveWorks(id, g, beat, color, p) {
   ctx.restore()
   ctx.save()
   ctx.translate(-pan, 0)
-  if (id !== 4) {
+  const controls = stages[level].controls || []
+  ctx.save()
+  ctx.translate(pan * 0.35, 0)
+  factoryBand(g, beat, id, controls)
+  ctx.restore()
+  // Keep the band and decorative gears behind the same veil. Leave the
+  // room's blue, copper or violet light visible above a quiet combat lane.
+  const depth = ctx.createLinearGradient(0, 0, 0, g)
+  depth.addColorStop(0, '#080e20aa')
+  depth.addColorStop(0.4, ['#10253b99', '#27192c99', '#21193399'][id - 4])
+  depth.addColorStop(0.62, '#0b14259e')
+  depth.addColorStop(0.79, '#0b1425c4')
+  depth.addColorStop(1, '#10182b94')
+  ctx.fillStyle = depth
+  ctx.fillRect(-160, -12, 1760, g + 16)
+  if (p) overheadWorks(p, g, beat, controls)
+  if (p ? controls.includes('piston') : id !== 4) {
     const press = p?.press
     const { x, bottom, t } = pressPose(press, g, beat)
     if (t > 0 && t < 1) {
@@ -224,8 +236,17 @@ function driveWorks(id, g, beat, color, p) {
       ctx.fillStyle = '#ffb846'
       ctx.fillRect(x - 150, g - 7, 300, 7)
     }
-    hydraulic(x, bottom, 280, color, !p || !!graph.select('piston').length || !!press)
+    const live = graph.select('piston').length > 0
+    ctx.save()
+    if (!live && !press) ctx.globalAlpha = 0.32
+    hydraulic(x, bottom, 280, color, live || !!press)
+    ctx.restore()
+    if (p) powerSocket('piston', x, bottom - 36)
+  }
+  if (p ? controls.includes('valve') : id !== 4) {
     // Steam main and red handwheel.
+    ctx.save()
+    if (!graph.select('valve').length && !p?.steam) ctx.globalAlpha = 0.32
     alloy(-105, g - 104, 540, 29, false, true)
     alloy(426, g - 104, 28, 106, true, true)
     hub(440, g - 90, 23, '#8d562b')
@@ -251,24 +272,14 @@ function driveWorks(id, g, beat, color, p) {
     hub(0, 0, 12, '#ffc177')
     ctx.restore()
     if (!p || graph.select('valve').length) {
-      steamJet(290, g - 194, time, 0.64)
+      steamJet(290, g - 194, reduceFactoryMotion?.matches ? 0.5 : time, 0.5)
       glow(290, g - 94, 17, gold)
     }
+    ctx.restore()
+    if (p) powerSocket('valve', 290, g - 94)
     if (p?.steam > 0)
       for (let i = 0; i < 7; i++)
         steamJet(290 + i * 176, g - 8, time + i, Math.min(1.7, p.steam * 3))
-  }
-  ctx.restore()
-  // Glowing welding spatter falls in short showers from the upper track.
-  ctx.save()
-  ctx.globalCompositeOperation = 'lighter'
-  for (let j = 0; j < 43; j++) {
-    const t = ((beat + 64 + j * 0.015) % 4) / 4
-    const x = 479 + Math.sin(j * 56) * t * 179
-    const y = g * (id === 5 ? 0.57 : 0.42) + t * t * 430
-    ctx.globalAlpha = (1 - t) ** 2
-    ctx.fillStyle = j % 2 ? gold : '#ff7228'
-    ctx.fillRect(x, y, 3, 4 + t * 19)
   }
   ctx.restore()
 }
@@ -279,7 +290,9 @@ function drawFactory(id, g) {
   const beat = beatAt(musicTime)
   const color = ['#49ecff', '#ff872d', '#ed71ff'][id - 4]
   const pan = phase === 'walking' ? 0 : camera
-  const offset = p?.travel ?? -beat * 40
+  const belt = p && stages[level].controls?.includes('belt')
+  const live = belt && graph.select('belt').length
+  const offset = belt ? (p?.travel ?? -beat * 40) : 0
   ctx.save()
   ctx.drawImage(img, 0, [1, 342, 684][id - 4], 1536, 334, -38 - pan * 0.16, -6, 1516, g + 7)
   driveWorks(id, g, beat, color, p)
@@ -303,34 +316,37 @@ function drawFactory(id, g) {
     ctx.save()
     ctx.translate(x + 50, 0)
     if (p?.reverse > 0) ctx.scale(-1, 1)
-    ctx.fillStyle = p?.reverse > 0 ? cyan : p?.jam > 0 ? '#ff3e27' : '#ffb640'
-    for (let k = -15; k < 16; k += 16) {
-      ctx.beginPath()
-      ctx.moveTo(k + 3, 4)
-      ctx.lineTo(k - 8, 15)
-      ctx.lineTo(k + 3, 26)
-      ctx.lineTo(k + 12, 26)
-      ctx.lineTo(k + 1, 15)
-      ctx.lineTo(k + 12, 4)
-      ctx.fill()
-    }
+    ctx.fillStyle = p?.reverse > 0 ? cyan : p?.jam > 0 ? '#ff3e27' : live ? '#ffce67' : '#465169'
+    if (belt)
+      for (let k = -15; k < 16; k += 16) {
+        ctx.beginPath()
+        ctx.moveTo(k + 3, 4)
+        ctx.lineTo(k - 8, 15)
+        ctx.lineTo(k + 3, 26)
+        ctx.lineTo(k + 12, 26)
+        ctx.lineTo(k + 1, 15)
+        ctx.lineTo(k + 12, 4)
+        ctx.fill()
+      }
     ctx.restore()
   }
   ctx.fillStyle = color
   ctx.fillRect(-200, 0, 1840, 3)
   for (let i = -1; i < 13; i++) {
     const x = i * 122
-    ctx.globalAlpha = 0.75
+    ctx.globalAlpha = 0.28
     cog(x, 93, 61, offset / 61, color, 14)
   }
-  ctx.globalAlpha = 1
+  ctx.globalAlpha = 0.38
   alloy(-200, 115, 1840, 23)
   for (let i = 0; i < 6; i++) {
     const x = i * 288
     hub(x, 116, 14, color)
-    ctx.globalAlpha = 0.23 + 0.15 * Math.cos(beat * Math.PI * 2)
+    ctx.globalAlpha = 0.09
     glow(x, 110, 89, color)
   }
+  ctx.globalAlpha = 1
+  if (p && belt) powerSocket('belt', 346, 16)
   ctx.restore()
 }
 
@@ -338,7 +354,7 @@ function pressPose(press, g, beat) {
   const t = press?.t || 0
   const fall = Math.max(0, (t - 0.58) / 0.42) ** 2
   const lift = Math.min(1, (press?.retract || 0) / 0.68)
-  const idle = g * 0.33 + 10 * Math.cos(beat * Math.PI)
+  const idle = g * 0.33 + (reduceFactoryMotion?.matches ? 0 : 6 * Math.cos(beat * Math.PI))
   const x = 965 + ((press?.x ?? 965) - 965) * Math.min(1, t * 3) * (1 - lift)
   const bottom = idle + (g - 58 - idle) * fall * (1 - lift)
   return { x, bottom, t }
@@ -401,16 +417,7 @@ function factoryProp(key, x, y, w, rotation) {
     leafOval(0, -40, 38, 7, 0, '#1c172a')
     leafOval(0, -41, 34, 5, 0, '#b94b3a')
     alloy(11, -48, 14, 7)
-    ctx.rotate(Math.PI / 4)
-    ctx.fillStyle = '#ffdc59'
-    ctx.fillRect(-12, -12, 24, 24)
-    ctx.rotate(-Math.PI / 4)
-    ctx.fillStyle = '#291526'
-    ctx.beginPath()
-    ctx.moveTo(0, -11)
-    ctx.bezierCurveTo(-3, -6, -13, 7, 0, 9)
-    ctx.bezierCurveTo(13, 7, 3, -6, 0, -11)
-    ctx.fill()
+    oilMark(1)
   } else {
     alloy(-34, -9, 68, 51, true)
     alloy(-43, 34, 86, 13)
@@ -423,5 +430,294 @@ function factoryProp(key, x, y, w, rotation) {
       ctx.fillRect(j * 12 - 2, 4, 4, 13 + 7 * Math.sin(time * 8 + j))
     }
   }
+  ctx.restore()
+}
+
+function liveWire(x, y, u, v) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.moveTo(x, y)
+  for (let i = 1; i < 14; i++) {
+    const j = 13 * Math.sin(time * 38 + i * 12.7 + i * i)
+    ctx.lineTo(x + ((u - x) * i) / 14 + j, y + ((v - y) * i) / 14 - j)
+  }
+  ctx.lineTo(u, v)
+  ctx.shadowBlur = 14
+  ctx.shadowColor = cyan
+  ctx.strokeStyle = '#48bfff'
+  ctx.lineWidth = 7
+  ctx.stroke()
+  ctx.strokeStyle = '#f0ffff'
+  ctx.lineWidth = 2
+  ctx.stroke()
+  ctx.restore()
+}
+
+// One shape language across the whole line, independent of room lighting.
+// Filled diamond = usable, horizontal slot = spent. Typing adds brackets.
+function powerSocket(name, x, y) {
+  const node = graph.select(name)[0]
+  const focus = node && selected.has(node)
+  ctx.save()
+  ctx.translate(x, y)
+  const ink = focus ? '#ffe280' : '#8cfff0'
+  if (node) glow(0, 0, focus ? 65 : 32, ink)
+  leafOval(0, 0, 20, 20, 0, '#080f20')
+  leafOval(0, 0, 17, 17, 0, node ? ink : '#778394')
+  leafOval(0, 0, 14, 14, 0, '#081124')
+  ctx.fillStyle = node ? ink : '#b1b8c2'
+  if (node) {
+    ctx.save()
+    ctx.rotate(Math.PI / 4)
+    ctx.fillRect(-7, -7, 14, 14)
+    ctx.restore()
+  } else ctx.fillRect(-8, -2, 16, 4)
+  if (focus) focusBrackets(29, 21)
+  ctx.restore()
+}
+function focusBrackets(x, y) {
+  ctx.save()
+  ctx.beginPath()
+  for (const s of [-1, 1]) {
+    ctx.moveTo(s * (x - 10), -y)
+    ctx.lineTo(s * x, -y)
+    ctx.lineTo(s * x, y)
+    ctx.lineTo(s * (x - 10), y)
+  }
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = '#071326'
+  ctx.lineWidth = 9
+  ctx.stroke()
+  ctx.strokeStyle = '#ffe280'
+  ctx.lineWidth = 4
+  ctx.stroke()
+  ctx.restore()
+}
+
+function overheadWorks(p, g, beat, controls) {
+  const lit = (n) => graph.select(n).length > 0
+  if (controls.includes('fan')) {
+    const dir = p.fan ? 1 : -1,
+      active = p.fan || lit('fan')
+    ctx.save()
+    if (!active) ctx.globalAlpha = 0.32
+    ctx.translate(420, g * 0.49)
+    cog(0, 0, 124, 0, gold, 24)
+    hub(0, 0, 102, '#09162a')
+    ctx.save()
+    if (active && (!reduceFactoryMotion?.matches || p.fan))
+      ctx.rotate(beat * dir * (p.fan ? 1.8 : 0.66))
+    for (let i = 0; i < 7; i++) {
+      ctx.rotate((2 * Math.PI) / 7)
+      ctx.beginPath()
+      ctx.moveTo(0, 0)
+      ctx.quadraticCurveTo(22, -96, 70, -55)
+      ctx.lineTo(81, -18)
+      ctx.quadraticCurveTo(47, -34, 0, 10)
+      ctx.fillStyle = active ? '#51bac7' : '#41536a'
+      ctx.fill()
+      ctx.strokeStyle = active ? '#bcffff' : '#627384'
+      ctx.lineWidth = 3
+      ctx.stroke()
+    }
+    ctx.restore()
+    for (const r of [45, 68, 91]) {
+      ctx.beginPath()
+      ctx.arc(0, 0, r, 0, Math.PI * 2)
+      ctx.strokeStyle = '#101429bc'
+      ctx.lineWidth = 5
+      ctx.stroke()
+    }
+    hub(0, 0, 26, active ? cyan : '#394153')
+    if (active) {
+      ctx.scale(dir, 1)
+      for (const y of [-38, 4, 50]) {
+        ctx.beginPath()
+        ctx.moveTo(94, y)
+        for (let j = 0; j <= 110; j += 4)
+          ctx.lineTo(
+            94 + j,
+            y + Math.sin(j * 0.075 - (reduceFactoryMotion?.matches ? 0 : time * 10) + y) * j * 0.1
+          )
+        ctx.strokeStyle = dir > 0 ? cyan : gold
+        ctx.lineWidth = 6
+        ctx.stroke()
+        hub(94, y, 6, gold)
+      }
+    }
+    ctx.restore()
+    powerSocket('fan', 420, g * 0.49)
+    const s = p.returning
+    if (s) {
+      const x = s.x + (s.caster.x - s.x) * s.t,
+        y = g + s.y + (s.caster.y - 65 - s.y) * s.t
+      glow(x, y, 65, '#ff3344')
+      hub(x, y, 20, '#ff452a')
+      glow(x, y, 24, cyan)
+    }
+  }
+  if (controls.includes('magnet')) {
+    const active = p.lift || lit('magnet')
+    ctx.save()
+    const y = g * 0.41 + (p.lift ? 28 * Math.sin(p.lift.t * Math.PI) : 0)
+    if (!active) ctx.globalAlpha = 0.32
+    ctx.translate(725, y)
+    alloy(-16, -g, 32, g - 52, true)
+    alloy(-44, -96, 88, 36, false, true)
+    ctx.beginPath()
+    ctx.arc(0, 0, 64, Math.PI, 2 * Math.PI)
+    for (const [width, color] of [
+      [53, '#0c1024'],
+      [45, '#9b2434'],
+      [33, '#f64a38'],
+      [6, '#ffae63'],
+    ]) {
+      ctx.lineWidth = width
+      ctx.strokeStyle = color
+      ctx.stroke()
+    }
+    for (const side of [-64, 64]) {
+      alloy(side - 24, -5, 48, 53, true)
+      alloy(side - 29, 36, 58, 14, false, true)
+      if (active) {
+        glow(side, 52, 40, cyan)
+        ctx.fillStyle = cyan
+        ctx.fillRect(side - 23, 49, 46, 5)
+        for (let i = 0; i < 3; i++) {
+          const t = ((reduceFactoryMotion?.matches ? 0 : beat * 0.5) + i * 0.12) % 1
+          const y = 65 + 106 * (1 - Math.sin(t * Math.PI))
+          cog(side + (i - 1) * 25, y, 10, t * 6, gold, 7)
+        }
+      }
+    }
+    ctx.restore()
+    powerSocket('magnet', 725, y - 66)
+    if (p.lift)
+      for (const f of p.lift.group)
+        if (f.magnetized) liveWire(725, g * 0.41 + 52, f.x, g + f.y - 70)
+  }
+  if (controls.includes('coil')) {
+    const y = g * 0.46,
+      active = p.arc || lit('coil')
+    ctx.save()
+    if (!active) ctx.globalAlpha = 0.32
+    alloy(618, -10, 44, y + 10, true)
+    for (let i = 0; i < 6; i++) alloy(580 + i * 4, y - 133 + i * 18, 120 - i * 8, 15, false, true)
+    hub(640, y, 39, active ? cyan : '#41536a')
+    if (active) {
+      glow(640, y, reduceFactoryMotion?.matches ? 70 : 70 + 10 * Math.sin(beat * 6), cyan)
+      if (p.arc) for (const [x, v] of p.arcs) liveWire(640, y, x, g + v)
+      else if (p.steam > 0 && beat % 1 < 0.45) liveWire(640, y, 290, g - 194)
+      else if (!reduceFactoryMotion?.matches && beat % 4 < 0.25) liveWire(640, y, 570, y - 119)
+    }
+    ctx.restore()
+    powerSocket('coil', 640, y)
+  }
+}
+
+// Two hinged links keep each lamp bolted to its shelf as it dips and swivels.
+function inspectionLamp(x, y, side, b, light) {
+  const swing = Math.sin(b * Math.PI),
+    dip = ((1 + Math.cos(b * Math.PI * 2)) / 2) ** 2
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(side, 1)
+  alloy(-37, -6, 74, 13)
+  alloy(-21, -15, 42, 10, false, true)
+  ctx.translate(0, -15)
+  const elbow = -0.64 + 0.23 * swing - 0.32 * dip
+  ctx.rotate(elbow)
+  for (const i of [-8, 5]) alloy(i, -46, 5, 46, true)
+  hub(0, 0, 10, '#c27c42')
+  ctx.translate(0, -46)
+  const reach = 0.74 + 0.25 * swing + 0.38 * dip
+  ctx.rotate(reach - elbow)
+  alloy(-7, -51, 14, 51, true, true)
+  hub(0, 0, 11, '#8997ac')
+  ctx.translate(0, -51)
+  ctx.rotate(0.26 + 0.32 * dip + 0.18 * Math.sin((b * Math.PI) / 2) - reach)
+  // A flared enamel shade and two blinking lenses.
+  const beam = ctx.createLinearGradient(0, 15, 0, 83)
+  beam.addColorStop(0, light + '54')
+  beam.addColorStop(1, light + '00')
+  ctx.fillStyle = beam
+  ctx.beginPath()
+  ctx.moveTo(-2, 13)
+  ctx.lineTo(27, 9)
+  ctx.lineTo(83, 83)
+  ctx.lineTo(-16, 83)
+  ctx.fill()
+  alloy(-19, -22, 23, 9, false, true)
+  ctx.beginPath()
+  ctx.moveTo(-28, 12)
+  ctx.lineTo(-21, -13)
+  ctx.quadraticCurveTo(-3, -21, 17, -14)
+  ctx.lineTo(32, 12)
+  ctx.closePath()
+  ctx.fillStyle = '#be5429'
+  ctx.strokeStyle = '#120f21'
+  ctx.lineWidth = 5
+  ctx.stroke()
+  ctx.fill()
+  alloy(-31, 9, 65, 7, false, true)
+  hub(-21, 0, 9, '#667698')
+  leafOval(7, -1, 22, 12, 0, '#0c1826')
+  const blink = Math.cos((b * Math.PI) / 4) > 0.991
+  for (const i of [-1, 15]) leafOval(i, -1, 4, blink ? 1 : 7, 0, light)
+  glow(9, 16, 15 + dip * 9, light)
+  ctx.restore()
+}
+
+function springGauge(x, y, b, light) {
+  const backbeat = (1 - Math.cos(b * 2 * Math.PI)) / 2
+  const lift = 32 + 27 * backbeat ** 2
+  ctx.save()
+  ctx.translate(x, y)
+  alloy(-25, -4, 50, 10)
+  ctx.rotate(0.26 * Math.sin(b * Math.PI))
+  alloy(-5, -lift, 10, lift, true)
+  for (let i = 1; i <= 4; i++) alloy(-12, (-i * (lift - 10)) / 5, 24, 5, false, true)
+  ctx.translate(0, -lift - 11)
+  hub(0, 0, 30, '#f9d697')
+  ctx.fillStyle = '#452e3c'
+  for (let i = -3; i <= 3; i++) {
+    ctx.save()
+    ctx.rotate(i * 0.49)
+    ctx.fillRect(-1.5, -21, 3, 6)
+    ctx.restore()
+  }
+  ctx.save()
+  ctx.rotate(-1.1 + backbeat * 2.35)
+  ctx.fillStyle = '#da3935'
+  ctx.fillRect(-2, -18, 4, 23)
+  ctx.restore()
+  hub(0, 0, 6, '#34172a')
+  for (const side of [-1, 1]) hub(side * 27, 1, 7, light)
+  ctx.restore()
+}
+
+const reduceFactoryMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+function factoryBand(g, beat, id, controls) {
+  const b = reduceFactoryMotion?.matches ? 0.25 : beat
+  const crown = id === 6
+  const light = crown ? '#ffb4eb' : '#ffe19a'
+  const rail = g * 0.69
+  ctx.save()
+  ctx.globalAlpha = progress.opening?.active ? 0.78 : 1
+  // The fan needs the left bay for its ribbons. Move that lamp inboard.
+  const left = controls.includes('fan') ? 573 : 263
+  const size = Math.min(1, g / 580)
+  for (const side of [1, -1]) {
+    const x = side === 1 ? left : 1180
+    ctx.save()
+    ctx.translate(x, rail + 8)
+    ctx.scale(size, size)
+    inspectionLamp(0, 0, side, b + (side === 1 ? 0 : 1), light)
+    ctx.restore()
+  }
+  const center = controls.includes('magnet') ? 900 : controls.includes('fan') ? 812 : 486
+  ctx.translate(center, rail + 8)
+  ctx.scale(size, size)
+  for (let i = 0; i < (crown ? 3 : 2); i++) springGauge(82 * i, 0, b - i * 0.16, light)
   ctx.restore()
 }

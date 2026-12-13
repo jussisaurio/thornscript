@@ -75,7 +75,11 @@ function reverseRush() {
   note(140, 0.33, 0.13, 880)
   syncRush()
 }
+function gusting() {
+  return !!stages[level].gusts && !rain
+}
 function setWeather(wet) {
+  if (progress.plant) return
   if (wet) {
     if (rain || !moisture) return
     moisture--
@@ -83,9 +87,23 @@ function setWeather(wet) {
   rain = wet
   weatherClock = 0
   if (rain && graph.select('burning').length) steam()
+  if (rain && graph.select('vines').length) waterVines()
   if (field) graph.remove(field)
   field = graph.add(wet ? 'rain' : 'sun', 720, { dry: !wet && !moisture })
   refresh()
+}
+function waterVines() {
+  let watered = false
+  for (const f of foes) {
+    if (!(f.root > 0)) continue
+    f.root += 3
+    burst(f.x, -32, 23, '#94ec69', 155)
+    watered = true
+  }
+  if (watered) {
+    combo('Overgrowth', 'Water living vines with rain')
+    float(690, -163, 'Overgrowth · +3s', '#adff85')
+  }
 }
 function steam() {
   for (const f of foes)
@@ -112,7 +130,7 @@ function advanceThreats(dt) {
   if (rain && weatherClock > (progress.perks.has('weather') ? 12 : 8)) setWeather(false)
   beat -= dt
   if (beat <= 0) {
-    beat = 60 / song.bpm
+    beat = secondsPerBeat()
     if (track.paused) {
       note(95, 0.16, 0.048, 36)
       note(54, 0.24, 0.032, 38, 0.16)
@@ -124,6 +142,8 @@ function advanceThreats(dt) {
     (f) =>
       !f.flurry &&
       !f.frozen &&
+      !f.magnetized &&
+      !(f.clamped > 0) &&
       (f.boss || (f.role === 'drone' && f.wet <= 0) || f.role === 'ghost' || f.role === 'hex') &&
       f.x < 1430
   )
@@ -140,7 +160,11 @@ function advanceThreats(dt) {
       hurtPlayer()
       if (!life) return
     }
-  } else if (caster && (orbTimer -= progress.breath > 0 ? dt * 0.35 : dt) <= 0) {
+  } else if (
+    caster &&
+    !caster.listening &&
+    (orbTimer -= progress.breath > 0 ? dt * 0.35 : dt) <= 0
+  ) {
     caster.cast = 0.36
     const start = Math.max(260, caster.x - 48)
     orb = graph.add('orb', start, {
@@ -155,9 +179,25 @@ function advanceThreats(dt) {
     refresh()
   }
   for (const f of foes) {
-    if (f.flurry) continue
+    if (f.flurry || f.waiting || f.magnetized) continue
     if (f.windResist > 0) f.windResist -= dt
     f.cast -= dt
+    if (f.entering && f.x > 1270) {
+      const travel = Math.min(f.x - 1270, dt * 330)
+      f.x -= travel
+      f.stride += travel / 14
+      continue
+    }
+    if (f.entering) f.entering = false
+    if (f.undermined) {
+      f.undermined = false
+      f.guard = false
+      f.slow = 4
+      f.vy = -410
+      f.y = -1
+      burst(f.x, -15, 42, gold, 280)
+      note(155, 0.3, 0.06, 45)
+    }
     moveFoe(f, dt)
     f.flash -= dt
     f.slow -= dt
@@ -225,7 +265,7 @@ function advanceThreats(dt) {
       f.x > 570 &&
       !f.rushed
     ) {
-      f.windup = 2.65
+      f.windup = f.windupLength ?? 2.65
       f.rushed = true
       note(120, 0.5, 0.08, 320)
     } else {
@@ -254,8 +294,7 @@ function advanceThreats(dt) {
   syncWard()
   syncParts()
 }
-function paintForest(ground) {
-  if (stages[level].realm != null) return drawRealm(stages[level].realm, ground)
+function paintClearing(ground) {
   // The distant vista pans within a single painting. Crossfade at the grove.
   const blend =
     level >= stageIndex.mooncap
@@ -284,6 +323,19 @@ function paintForest(ground) {
     ctx.globalAlpha = 1
   }
   forestBand(ground, blend)
+}
+function paintForest(ground) {
+  const stage = stages[level]
+  if (stage.realm == null) paintClearing(ground)
+  else drawRealm(stage.realm, ground)
+  if (stage.world === 2) return
+  if (gusting()) {
+    for (let i = 0; i < 38; i++) {
+      const x = ((i * 363 + time * (520 + (i % 6) * 41)) % 1510) - 40
+      const y = ground - 65 - ((i * 83) % (ground * 0.62)) + Math.sin(time * 5 + i) * 19
+      leafOval(x, y, 11, 3, 0.28 * Math.cos(time * 5 + i), i % 2 ? '#eea34d' : '#ebd873')
+    }
+  }
   if (rain) {
     ctx.fillStyle = '#13224a73'
     ctx.fillRect(-10, -10, 1460, H + 20)
@@ -295,6 +347,21 @@ function paintForest(ground) {
         x = (i * 447.3 + 1500 - y * 0.32) % 1500
       ctx.moveTo(x, y)
       ctx.lineTo(x - 7, y + 24)
+    }
+    ctx.stroke()
+    // Little splashes read against bright sky and dark ground alike.
+    ctx.beginPath()
+    for (let i = 0; i < 56; i++) {
+      const cycle = time * 3 + i * 0.37
+      const t = cycle - Math.floor(cycle)
+      if (t > 0.55) continue
+      const x = (i * 183.7 + Math.floor(cycle) * 73) % 1450
+      const y = ground + 3 + (i % 9)
+      const rise = 76 * t * (0.55 - t)
+      ctx.moveTo(x - 12 * t, y - rise)
+      ctx.lineTo(x - 6 * t, y)
+      ctx.lineTo(x + 6 * t, y)
+      ctx.lineTo(x + 12 * t, y - rise)
     }
     ctx.stroke()
   }
@@ -322,8 +389,31 @@ function paintThreat(f, w) {
     ctx.fillStyle = '#ff153755'
     ctx.fillRect(190, -17, x - 190, 17)
     ctx.fillStyle = '#ff2848'
-    ctx.fillRect(190, -7, (x - 190) * (1 - Math.max(0, f.windup) / 2.65), 7)
-    glow(x, -70, 124, '#ff1647')
+    ctx.fillRect(
+      190,
+      -7,
+      (x - 190) *
+        (1 -
+          Math.max(0, f.windup) /
+            (f.windupLength ?? (f.role === 'bot' || f.role === 'mole' ? 3.5 : 2.65))),
+      7
+    )
+    if (progress.plant) {
+      ctx.fillStyle = '#ffddd3'
+      for (let i = 0; i < 3; i++) {
+        const dx = x - 96 - i * 18
+        ctx.beginPath()
+        ctx.moveTo(dx, -57)
+        ctx.lineTo(dx - 13, -45)
+        ctx.lineTo(dx, -33)
+        ctx.strokeStyle = '#60172b'
+        ctx.lineWidth = 10
+        ctx.stroke()
+        ctx.strokeStyle = '#ffdbbf'
+        ctx.lineWidth = 4
+        ctx.stroke()
+      }
+    } else glow(x, -70, 124, '#ff1647')
     badge(x, -w - 42, '!', true)
   }
   if (f.oil || f.wet > 0) {

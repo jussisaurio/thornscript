@@ -7,7 +7,7 @@ const perkBook = {
   ],
   encore: ['Encore', 'Survive one lethal hit per world with a single heart.', '♥'],
   pitch: ['Absolute Pitch', 'Breaking a ward slows its owner for four seconds.', '♯'],
-  weather: ['Perfect Weather', 'Rain lasts twelve seconds instead of eight.', '☂'],
+  weather: ['Perfect Weather', 'Rain and steam soak for twelve seconds.', '☂'],
   keyboard: [
     'Keyboard Warrior',
     'Return a heckle of 16 or more characters to recover a heart.',
@@ -23,6 +23,7 @@ function newRun() {
     comeback: '',
     legacy: unlocked,
     mana: 1,
+    sparks: 2,
     rewards: new Map(),
     rescued: new Set(),
     verbs: new Set(),
@@ -33,6 +34,7 @@ function newRun() {
 let progress = newRun()
 function startMeasure() {
   progress.verbs.clear()
+  progress.sparks = 2
   if (progress.legacy.has('recall')) progress.mana = Math.max(1, progress.mana)
   progress.safe = progress.breath = 0
   if (progress.perks.has('soundcheck')) streak = Math.max(streak, 2)
