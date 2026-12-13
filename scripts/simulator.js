@@ -5,7 +5,7 @@ const { join } = require('node:path')
 const vm = require('node:vm')
 const root = join(__dirname, '..')
 const source = (file) => readFileSync(join(root, file), 'utf8')
-function createSimulator() {
+function createSimulator({ content, stage } = {}) {
   const elements = new Map()
   // Execute drawing code in transition tests without requiring a graphics device.
   const pen = new Proxy(
@@ -51,14 +51,20 @@ function createSimulator() {
     source(file.split('?')[0])
   )
   const load = vm.compileFunction(
-    scripts.join('\n;\n') + '\n;return (' + driver.toString() + ')()',
-    [],
+    scripts.join('\n;\n') + '\n;return (' + driver.toString() + ')(scenario)',
+    ['simulationContent', 'scenario'],
     { parsingContext: context, filename: 'simulation.js' }
   )
-  return load()
+  return load(structuredClone(content), structuredClone(stage))
 }
 
-function driver() {
+function driver(scenario) {
+  if (scenario) {
+    stageIndex[scenario.id] = stages.length
+    stages.push(scenario)
+    waves.push(scenario.pack)
+    clearings.push(scenario.items)
+  }
   updateEffects = () => {
     effects.length = 0
   }
@@ -693,6 +699,14 @@ function driver() {
     checkIntro,
     observeOpening,
     checkTransition,
+    inspect(node, words = []) {
+      restore(node.state)
+      return {
+        recognized: words.filter((word) => graph.recognizesWord(word)),
+        commands: [...graph.choices().keys()],
+        hints: sceneClues().flatMap((key) => clues[key]),
+      }
+    },
     waveCount: waves.length,
     stages: structuredClone(stages),
     root,

@@ -141,16 +141,28 @@ function rollerLine(x, y, length, offset, light, tilt, heat) {
   for (let i = -1; i <= length / 37 + 1; i++) ctx.fillRect(i * 37 + (offset % 37), 0, 4, 10)
   ctx.restore()
 }
+let steamPuff
 function steamJet(x, y, age, strength) {
+  if (!steamPuff && typeof OffscreenCanvas !== 'undefined') {
+    steamPuff = new OffscreenCanvas(128, 128)
+    const pen = steamPuff.getContext('2d')
+    leafOval(64, 64, 56, 64, 0, '#defaff44', pen)
+    const light = pen.createRadialGradient(64, 64, 0, 64, 64, 64)
+    light.addColorStop(0, '#defaff')
+    light.addColorStop(1, '#defaff00')
+    pen.fillStyle = light
+    pen.fillRect(0, 0, 128, 128)
+  }
   ctx.save()
-  ctx.globalCompositeOperation = 'screen'
-  for (let j = 0; j < 15; j++) {
-    const t = (age * 1.35 + j / 15) % 1
-    ctx.globalAlpha = (1 - t) * 0.67 * strength
+  const count = compactScene ? 6 : 15
+  for (let j = 0; j < count; j++) {
+    const t = (age * 1.35 + j / count) % 1
+    ctx.globalAlpha = Math.min(1, (1 - t) * (compactScene ? 0.95 : 0.67) * strength)
     const radius = 12 + 54 * t
     const dx = Math.sin(j * 438) * t * 42
-    leafOval(x + dx, y - t * 205 * strength, radius * 0.87, radius, 0, '#defaff44')
-    glow(x + dx, y - t * 205 * strength, radius, '#defaff')
+    const cy = y - t * 205 * strength
+    if (steamPuff) ctx.drawImage(steamPuff, x + dx - radius, cy - radius, 2 * radius, 2 * radius)
+    else glow(x + dx, cy, radius, '#defaff')
   }
   ctx.restore()
 }
@@ -188,11 +200,75 @@ function hydraulic(x, y, width, light, lit) {
   }
   ctx.restore()
 }
-function driveWorks(id, g, beat, color, p) {
+// Render only the distant machinery into a bounded layer. The moving camera
+// still pans it every frame. All interactive parts stay on the main canvas.
+let rearLayer
+function factoryBackdrop(id, g, beat, color, p, pan) {
+  if (!p || phase !== 'playing' || typeof OffscreenCanvas === 'undefined')
+    return paintWorkshop(id, g, beat, color, p, pan)
+  const density = Math.min(0.8, 1024 / g)
+  if (!rearLayer || rearLayer.g !== g) {
+    const image = new OffscreenCanvas(Math.ceil(1504 * density), Math.ceil((g + 12) * density))
+    rearLayer = { image, g, pen: image.getContext('2d') }
+  }
+  const layer = rearLayer
+  const delta = Math.abs(musicTime - layer.at)
+  if (
+    layer.plant !== p ||
+    layer.id !== id ||
+    layer.compact !== compactScene ||
+    (!compactScene && (delta >= 1 / 30 - 0.001 || Math.abs(pan - layer.pan) > 24)) ||
+    layer.controls !== p.controls
+  ) {
+    paintLayer(layer.pen, () => {
+      ctx.setTransform(density, 0, 0, density, 32 * density, 8 * density)
+      ctx.clearRect(-32, -8, 1504, g + 12)
+      paintWorkshop(id, g, beat, color, p, compactScene ? 0 : pan, compactScene)
+    })
+    if (compactScene) {
+      layer.floor = new OffscreenCanvas(1260, 140)
+      paintLayer(layer.floor.getContext('2d'), () => {
+        ctx.setTransform(0.7, 0, 0, 0.7, 126, -2.1)
+        deckGears(0, color)
+      })
+    }
+    layer.plant = p
+    layer.controls = p.controls
+    layer.id = id
+    layer.at = musicTime
+    layer.compact = compactScene
+    layer.pan = compactScene ? 0 : pan
+  }
+  const shift = compactScene ? Math.max(-25, Math.min(25, -pan * 0.45)) : (layer.pan - pan) * 0.55
+  ctx.drawImage(
+    layer.image,
+    -32 + shift,
+    -8,
+    layer.image.width / density,
+    layer.image.height / density
+  )
+  if (compactScene) {
+    ctx.save()
+    ctx.translate(shift, 0)
+    factoryBand(g, beat, id, p.controls)
+    ctx.restore()
+  }
+}
+function paintWorkshop(id, g, beat, color, p, pan, still = false) {
+  ctx.drawImage(
+    images.factory,
+    0,
+    [1, 342, 684][id - 4],
+    1536,
+    334,
+    -38 - pan * 0.16,
+    -6,
+    1516,
+    g + 7
+  )
   // The rear line is scenery. Only the working conveyor needs to show speed.
   const sceneryBeat = reduceFactoryMotion?.matches ? 0 : beat * 0.5
   const spin = (sceneryBeat * Math.PI) / 8
-  const pan = phase === 'walking' ? 0 : camera
   ctx.save()
   ctx.translate(-pan * 0.42, 0)
   // Suspended power loops sag between the overhead hangers.
@@ -253,7 +329,7 @@ function driveWorks(id, g, beat, color, p) {
   const controls = p?.controls || []
   ctx.save()
   ctx.translate(pan * 0.35, 0)
-  factoryBand(g, beat, id, controls)
+  if (!still) factoryBand(g, beat, id, controls)
   ctx.restore()
   // Keep the band and decorative gears behind the same veil. Leave the
   // room's blue, copper or violet light visible above a quiet combat lane.
@@ -265,6 +341,12 @@ function driveWorks(id, g, beat, color, p) {
   depth.addColorStop(1, '#10182b94')
   ctx.fillStyle = depth
   ctx.fillRect(-160, -12, 1760, g + 16)
+  ctx.restore()
+}
+function driveWorks(id, g, beat, color, p, pan) {
+  ctx.save()
+  ctx.translate(-pan, 0)
+  const controls = p?.controls || []
   if (p) {
     drawPlant(p, g, beat)
     overheadWorks(p, g, beat, controls)
@@ -352,8 +434,8 @@ function drawFactory(id, g) {
   const live = belt && graph.select('belt').length
   const offset = belt ? (p?.travel ?? -beat * 40) : 0
   ctx.save()
-  ctx.drawImage(img, 0, [1, 342, 684][id - 4], 1536, 334, -38 - pan * 0.16, -6, 1516, g + 7)
-  driveWorks(id, g, beat, color, p)
+  factoryBackdrop(id, g, beat, color, p, pan)
+  driveWorks(id, g, beat, color, p, pan)
   const floor = ctx.createLinearGradient(0, g, 0, H)
   floor.addColorStop(0, '#444870')
   floor.addColorStop(0.4, '#121329')
@@ -390,6 +472,15 @@ function drawFactory(id, g) {
   }
   ctx.fillStyle = color
   ctx.fillRect(-200, 0, 1840, 3)
+  if (compactScene && rearLayer?.id === id && rearLayer.floor) {
+    ctx.drawImage(rearLayer.floor, -180, 3, 1800, 200)
+  } else deckGears(offset, color)
+  ctx.globalAlpha = 1
+  if (p && belt) powerSocket('belt', 346, 16)
+  ctx.restore()
+}
+
+function deckGears(offset, color) {
   for (let i = -1; i < 13; i++) {
     const x = i * 122
     ctx.globalAlpha = 0.28
@@ -403,9 +494,6 @@ function drawFactory(id, g) {
     ctx.globalAlpha = 0.09
     glow(x, 110, 89, color)
   }
-  ctx.globalAlpha = 1
-  if (p && belt) powerSocket('belt', 346, 16)
-  ctx.restore()
 }
 
 function pressPose(press, g, beat) {
@@ -431,7 +519,23 @@ function underPress(f, w, press) {
 }
 
 // Draw the same physical part on the deck, in hand and in both directions of flight.
+const propSprites = new Map()
 function factoryProp(key, x, y, w, rotation) {
+  if (key === 'burner' || typeof OffscreenCanvas === 'undefined')
+    return paintProp(key, x, y, w, rotation)
+  let image = propSprites.get(key)
+  if (!image) {
+    image = new OffscreenCanvas(256, 256)
+    paintLayer(image.getContext('2d'), () => paintProp(key, 128, 228, 200, 0))
+    propSprites.set(key, image)
+  }
+  ctx.save()
+  ctx.translate(x, y - w * 0.5)
+  ctx.rotate(rotation)
+  ctx.drawImage(image, -0.64 * w, -0.64 * w, 1.28 * w, 1.28 * w)
+  ctx.restore()
+}
+function paintProp(key, x, y, w, rotation) {
   ctx.save()
   ctx.translate(x, y - w * 0.5)
   ctx.rotate(rotation)
@@ -500,7 +604,7 @@ function liveWire(x, y, u, v) {
     ctx.lineTo(x + ((u - x) * i) / 14 + j, y + ((v - y) * i) / 14 - j)
   }
   ctx.lineTo(u, v)
-  ctx.shadowBlur = 14
+  ctx.shadowBlur = compactScene ? 0 : 14
   ctx.shadowColor = cyan
   ctx.strokeStyle = '#48bfff'
   ctx.lineWidth = 7
@@ -554,6 +658,26 @@ function focusBrackets(x, y) {
 
 function overheadWorks(p, g, beat, controls) {
   const lit = (n) => graph.select(n).length > 0
+  // Simple pulse machines share a fixture until given bespoke art.
+  for (const name of controls) {
+    const control = catalog.controls[name]
+    if (!control.hit) continue
+    const x = control.x,
+      y = g * 0.48
+    const node = graph.select(name)[0]
+    const ready = node && (!control.requires || graph.index.get(control.requires)?.size)
+    const color = ready ? control.hit.color || cyan : '#465263'
+    alloy(x - 14, 0, 28, y, true)
+    cog(x, y, 58, reduceFactoryMotion?.matches ? 0 : beat * 0.26, gold, 14)
+    hub(x, y, 37, color)
+    if (ready) glow(x, y, 55, color)
+    if (node && selected.has(node)) {
+      ctx.save()
+      ctx.translate(x, y)
+      focusBrackets(64, 64)
+      ctx.restore()
+    }
+  }
   if (controls.includes('fan')) {
     const dir = p.fan ? 1 : -1,
       active = p.fan || lit('fan')
@@ -766,7 +890,7 @@ function factoryBand(g, beat, id, controls) {
   const light = crown ? '#ffb4eb' : '#ffe19a'
   const rail = g * 0.69
   ctx.save()
-  ctx.globalAlpha = progress.opening?.active ? 0.78 : 1
+  ctx.globalAlpha = compactScene ? 0.42 : progress.opening?.active ? 0.78 : 1
   // The fan needs the left bay for its ribbons. Move that lamp inboard.
   const left = controls.includes('fan') ? 573 : 263
   const size = Math.min(1, g / 580)
@@ -1101,7 +1225,20 @@ function drawKingWorks(f) {
     alloy(37, -176, 52, 54)
     for (let i = 0; i < 4; i++) alloy(33, -174 + i * 12, 60, 9, false, true)
     hub(62, -150, 22, wet ? cyan : '#ff8055')
-    if (!orb && orbTimer < 1.6) glow(62, -150, 54, '#ff453d')
+    if (!orb && orbTimer < 1.6) {
+      const charge = Math.min(1, 1 - orbTimer / 1.6)
+      const hue = wet ? cyan : '#ff703e'
+      glow(62, -150, 38 + charge * 24, hue)
+      ctx.beginPath()
+      ctx.arc(62, -150, 30, -Math.PI / 2, Math.PI * (2 * charge - 0.5))
+      ctx.strokeStyle = '#0a1325'
+      ctx.lineWidth = 9
+      ctx.stroke()
+      ctx.strokeStyle = hue
+      ctx.lineWidth = 5
+      ctx.stroke()
+      hub(62, -150, 5 + charge * 9, '#fff6d2')
+    }
     if (wet) liveWire(40, -168, 88, -132)
     if (f.leaking || graph.select('coolant').length) {
       alloy(12, -198, 19, 51, true)
@@ -1120,14 +1257,14 @@ function drawKingWorks(f) {
   } else breaker(62, -150, false, false)
   ctx.restore()
 }
-function drawArmor(f, x, y) {
+function drawArmor(f, x, y, width) {
   ctx.save()
   ctx.translate(x, y)
   // Two armored segments sit directly on the protected part of the health bar.
   for (let i = 0; i < Number(f.rotor) + Number(f.dynamo); i++) {
-    const x = -43 + i * 21.5
-    alloy(x, -4, 21, 15, false, f.rotor && i === 0)
-    hub(x + 10, 3, 5, f.rotor && i === 0 ? gold : cyan)
+    const x = -width / 2 + (i * width) / 4
+    alloy(x, -4, width / 4 - 1, 15, false, f.rotor && i === 0)
+    hub(x + width / 8, 3, 5, f.rotor && i === 0 ? gold : cyan)
   }
   ctx.restore()
 }

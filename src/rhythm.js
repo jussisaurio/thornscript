@@ -148,11 +148,17 @@ function playTrack(next) {
   configureTrack()
   syncMusic()
 }
+let lastMediaTime = -1
 function advanceMusic(dt) {
   musicTime += dt
   if (window.Audio && !track.paused && track.readyState >= 2) {
     // Follow the media clock, including after a loop, without jitter between frames.
-    const delta = track.currentTime - musicTime
+    // A buffered track can remain "playing" with a stalled device clock.
+    // Repeated samples must never rewind the intro or a projectile.
+    const sampled = track.currentTime
+    if (sampled === lastMediaTime) return
+    lastMediaTime = sampled
+    const delta = sampled - musicTime
     musicTime += Math.abs(delta) > 0.09 ? delta : delta * 0.25
   }
 }

@@ -131,3 +131,38 @@ function forestBand(ground, blend) {
   }
   ctx.restore()
 }
+
+// Tiny glints travel independently of the camera and brighten on the beat.
+const fireflyHalos = new Map()
+function fireflyHalo(color) {
+  if (typeof OffscreenCanvas === 'undefined') return
+  if (!fireflyHalos.has(color)) {
+    const halo = new OffscreenCanvas(48, 48)
+    paintLayer(halo.getContext('2d'), () => glow(24, 24, 24, color))
+    fireflyHalos.set(color, halo)
+  }
+  return fireflyHalos.get(color)
+}
+function fireflies(groove) {
+  ctx.save()
+  ctx.translate(camera, 0)
+  ctx.fillStyle = '#fffdba'
+  const color = level >= stageIndex.mooncap ? '#ffe19f' : '#ffcf41'
+  const halo = fireflyHalo(color)
+  for (let i = 0; i < (compactScene ? 42 : 100); i++) {
+    const x = (i * 413.6 + time * 8 + Math.sin(time + i) * 15 + 1500000 - distance * 0.58) % 1500
+    const y = -H * (0.04 + ((i * 0.371) % 0.62)) + Math.sin(time * 0.9 + i) * 25
+    const size = (2 + 2 * Math.sin(i + time * 2)) * (1 + 0.34 * Math.cos(2 * Math.PI * groove - x * 0.01))
+    if (size < 0.65) continue
+    const r = size * 3
+    if (halo) ctx.drawImage(halo, x - r, y - r, r * 2, r * 2)
+    else glow(x, y, r, color)
+    ctx.fillStyle = '#fffdba'
+    ctx.fillRect(x - size / 2, y - size / 2, size, size)
+    if (size > 4 && i % 3 === 0) {
+      ctx.fillRect(x - size, y - 0.5, 2 * size, 1)
+      ctx.fillRect(x - 0.5, y - 1.6 * size, 1, 3.2 * size)
+    }
+  }
+  ctx.restore()
+}

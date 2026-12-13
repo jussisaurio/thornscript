@@ -222,13 +222,34 @@ function drawEclipse(f, g) {
 }
 
 const machineSize = { bot: 164, drone: 142, king: 240 }
-function drawMachine(role, x, y, w, stride) {
+// Four poses per species and two status tints. Filter at sprite resolution
+// once, never against the entire Retina framebuffer during combat.
+const machineTints = new Map()
+function drawMachine(role, x, y, w, stride, tint = null) {
   const img = images.robots
   if (!img.naturalWidth) return
   const [top, bottom] = role === 'bot' ? [0, 334] : role === 'drone' ? [365, 658] : [671, 1060]
   const frame = Math.floor(role === 'drone' ? beatAt(musicTime) * 2 + 40 : stride * 0.53) % 4
   const h = ((bottom - top) * w) / 362
+  if (tint && typeof OffscreenCanvas !== 'undefined') {
+    const key = role + '/' + frame + '/' + tint
+    let image = machineTints.get(key)
+    if (!image) {
+      image = new OffscreenCanvas(362, bottom - top)
+      const pen = image.getContext('2d')
+      pen.filter = tint
+      pen.drawImage(img, 362 * frame, top, 362, bottom - top, 0, 0, 362, bottom - top)
+      machineTints.set(key, image)
+    }
+    ctx.drawImage(image, x - w / 2, y - h, w, h)
+    return
+  }
+  if (tint) {
+    ctx.save()
+    ctx.filter = tint
+  }
   ctx.drawImage(img, 362 * frame, top, 362, bottom - top, x - w / 2, y - h, w, h)
+  if (tint) ctx.restore()
 }
 
 function drawShutter(g, t) {

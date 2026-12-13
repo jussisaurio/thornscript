@@ -7,21 +7,20 @@ function sigil(x, y, r, angle) {
   ctx.rotate(angle)
   ctx.strokeStyle = '#cfffff'
   ctx.shadowColor = '#00eaff'
-  ctx.shadowBlur = 6
+  ctx.shadowBlur = compactScene ? 0 : 6
   ctx.lineWidth = 1.6
+  ctx.beginPath()
   for (const radius of [r, r * 0.86]) {
-    ctx.beginPath()
+    ctx.moveTo(radius, 0)
     ctx.arc(0, 0, radius, 0, Math.PI * 2)
-    ctx.stroke()
   }
   for (let i = 0; i < 12; i++) {
     ctx.rotate(Math.PI / 6)
-    ctx.beginPath()
     ctx.moveTo(0, r * 1.08)
     ctx.lineTo(0, r * 0.91)
     if (i % 2 === 0) ctx.lineTo(r * 0.73, -r * 0.43)
-    ctx.stroke()
   }
+  ctx.stroke()
   ctx.restore()
 }
 function flames(x, y, size) {
@@ -104,6 +103,8 @@ function updateEffects(dt) {
 function renderEffects() {
   ctx.save()
   for (const p of effects) {
+    // Thin cosmetic sparks only. Every hit, arc and ring remains visible.
+    if (compactScene && p.vx !== undefined && p.r < 3.5) continue
     const t = p.age / p.life,
       k = 1 - t
     ctx.globalCompositeOperation = p.chunk ? 'source-over' : 'lighter'
@@ -179,7 +180,7 @@ function renderEffects() {
       ctx.moveTo(p.x, p.y)
       ctx.lineTo(p.x - p.vx * 0.044, p.y - p.vy * 0.044)
       ctx.stroke()
-      glow(p.x, p.y, p.r * 3, p.color)
+      if (!compactScene) glow(p.x, p.y, p.r * 3, p.color)
     }
   }
   ctx.restore()

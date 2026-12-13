@@ -110,3 +110,17 @@ test('Chalk Six follows the accelerating half-time pulse', () => {
   ])
     assert.ok(Math.abs(clock.beatAt(t, track) - b) < 0.02)
 })
+
+test('a stalled media clock cannot trap the player in the intro', () => {
+  const track = { currentTime: 0, readyState: 2, paused: false }
+  const clock = vm.runInNewContext(
+    fs.readFileSync(require.resolve('../src/rhythm.js'), 'utf8') +
+      ';({ advanceMusic, read: () => musicTime })',
+    { window: { Audio: true }, track }
+  )
+  for (let i = 0; i < 180; i++) clock.advanceMusic(1 / 60)
+  assert.ok(clock.read() > 2.9)
+  track.currentTime = 3.5
+  clock.advanceMusic(1 / 60)
+  assert.equal(clock.read(), 3.5)
+})

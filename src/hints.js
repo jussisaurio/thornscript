@@ -1,5 +1,7 @@
 // Each clue offers one word in context. Keep the command itself for the player.
+const hintContent = typeof module === 'undefined' ? worldContent : require('./content').worldContent
 const clues = {
+  ...hintContent.clues,
   pressure: [
     'The *valve* is bleeding pressure before it reaches the press.',
     'Can you *close* the escape route?',
@@ -18,9 +20,6 @@ const clues = {
   grounded: ['Water bridges the gap. A *spark* could short the dynamo.'],
   haul: ['The *crane* rail ends above the hatch.'],
 
-  magnet: ['Loose metal jumps toward the *magnet*.', 'Try to *activate* the crane.'],
-  fan: ['The *fan* blows straight at you.', 'Can you *reverse* the airflow?'],
-  coil: ['A wet wire arcs to the *coil*.', 'Try to *charge* the winding.'],
   gusts: ['The *wind* carries fire down the line.'],
   foundry: ['Heavy *scrap* can crack a ward.'],
   redDrum: ['A lit *drum* explodes after six beats.', 'Try to *pour* what’s inside.'],
@@ -110,7 +109,7 @@ function opportunities({ phase, orb, rush, foes, graph, rain }) {
   if (phase === 'walking' || phase === 'won') return []
   const keys = []
   if (phase === 'ready') keys.push('start')
-  for (const name of ['magnet', 'fan', 'coil']) if (graph.select(name).length) keys.push(name)
+  keys.push(...graph.controlHints())
   if (orb) keys.push(orb.payload ? 'return' : 'orb')
   if (rush) keys.push('rush')
   const visible = foes.filter((f) => f.x <= 1450)
@@ -166,6 +165,7 @@ function opportunities({ phase, orb, rush, foes, graph, rain }) {
 function learnedClues(action, orb, rush, foes, burning) {
   const { verb, target, aim } = action
   const keys = ['start']
+  if (action.control && clues[action.control]) keys.push(action.control)
   if (aim) keys.push('aim')
   const lesson = {
     scrap: 'foundry',
@@ -185,9 +185,9 @@ function learnedClues(action, orb, rush, foes, burning) {
   if (target?.noun === 'orb') keys.push(orb?.payload ? 'return' : 'orb')
   if (target?.noun === 'rush' || (verb === 'push' && rush)) keys.push('rush')
   if (verb !== 'throw' && foes.some((f) => f.brace)) keys.push('brace')
-  if (target?.noun === 'shield' || (aim === 'shield' && ['stone', 'scrap'].includes(target?.noun)))
+  if (target?.noun === 'shield' || (aim === 'shield' && hintContent.has(target?.noun, 'heavy')))
     keys.push('shield')
-  if ((verb === 'burn' && ['barrel', 'drum'].includes(target?.noun)) || verb === 'pour')
+  if ((verb === 'burn' && hintContent.has(target?.noun, 'container')) || verb === 'pour')
     keys.push('fuel')
   if (verb === 'burn' && foes.some((f) => f.oil)) keys.push('oil')
   if (verb === 'blast' || (verb === 'push' && burning)) keys.push('blaze')

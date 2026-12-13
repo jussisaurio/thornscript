@@ -415,7 +415,7 @@ function drawHeckle(g) {
       (f.boss
         ? 406
         : f.role === 'king'
-          ? 353
+          ? 400
           : f.role === 'oak'
             ? 320
             : visitors[f.role]

@@ -7,79 +7,8 @@ for (const [word, synonyms] of Object.entries(vocabulary.lexicon))
 for (const [word, synonyms] of Object.entries(vocabulary.reviewed))
   for (const key of synonyms.split(' ')) if (!canonical.has(key)) canonical.set(key, word)
 
-const materials = {
-  cable: [],
-  rotor: [],
-  coolant: [],
-  dynamo: [],
-  assembly: [],
-  radio: [],
-  magnet: [],
-  fan: [],
-  coil: [],
-  factory: [],
-  belt: [],
-  valve: [],
-  piston: [],
-  battery: ['keepsake'],
-  berry: ['keepsake'],
-  bell: ['keepsake'],
-  flute: ['keepsake'],
-  wings: ['winged'],
-  spores: ['healing'],
-  seeds: ['plantable'],
-  vines: ['tangled'],
-  shell: ['carapace'],
-  crystal: ['conductor'],
-  scrap: ['solid', 'portable', 'heavy'],
-  drum: ['solid', 'portable', 'fuel', 'container'],
-  burner: ['hot'],
-  stone: ['solid', 'portable', 'heavy'],
-  barrel: ['solid', 'portable', 'fuel', 'container'],
-  wood: ['portable', 'fuel'],
-  fire: ['hot'],
-  ash: ['powder'],
-  enemy: ['alive'],
-  shield: ['defense'],
-  orb: ['incoming'],
-  rush: ['charging'],
-  rain: ['storm'],
-  sun: ['sunny'],
-}
-const rules = [
-  ['absorb', ['winged'], 'Steal the flame from a moth'],
-  ['harvest', ['healing'], 'Take a healer’s spores'],
-  ['eat', ['plantable'], 'Recover a heart'],
-  ['grow', ['plantable'], 'Bind the pack in vines'],
-  ['burn', ['tangled', 'hot'], 'Set the roots ablaze'],
-  ['break', ['carapace'], 'Pry off a crystal shell'],
-  ['grow', ['conductor'], 'Grow a personal ward'],
-  ['freeze', ['tangled'], 'Turn a tangle into ice'],
-  ['spark', ['conductor'], 'Charge a crystal'],
-  ['blast', ['charged'], 'Discharge crystal energy'],
-  ['shatter', ['conductor'], 'Shower foes with fragments'],
-  ['shoot', ['incoming'], 'Destroy an incoming projectile'],
-  ['reflect', ['charging'], 'Reverse a charge'],
-  ['pour', ['container'], 'Splash the target and nearby enemies with oil'],
-  ['clear', ['storm'], 'Disperse the storm'],
-  ['freeze', ['incoming'], 'Solidify a curse into a boulder'],
-  ['shatter', ['brittle'], 'Break a ward, frozen enemy or enlarged object'],
-  ['freeze', ['storm'], 'Freeze the rain'],
-  ['burn', ['alive', 'hot'], 'Ignite the nearest enemy'],
-  ['lightning', ['storm'], 'Discharge the storm through wet foes'],
-  ['break', ['defense'], 'Strip a ward'],
-  ['reflect', ['incoming'], 'Return hostile magic'],
-  ['absorb', ['incoming'], 'Steal health from a curse'],
-  ['throw', ['portable'], 'Launch at the nearest foe'],
-  ['burn', ['fuel', 'hot'], 'Light it for splash damage'],
-  ['break', ['solid'], 'Split it into smaller pieces'],
-  ['grow', ['portable'], 'Double its impact'],
-  ['blast', ['burning'], 'Explode across the field'],
-  ['scatter', ['powder'], 'Blind and slow the pack'],
-  ['throw', ['hot'], 'Sling a flame and leave ash'],
-  ['push', ['alive'], 'Push nearby enemies back or interrupt a charge'],
-  ['spark', [], 'Strike the nearest foe'],
-]
+const catalog = typeof module === 'undefined' ? worldContent : require('./content').worldContent
+const { materials, rules } = catalog
 // Recipes depend on membership, tags and the current projectile payload. Keep the
 // derived map outside snapshots so cloned timelines bind their own targets.
 const recipeCache = new WeakMap()
@@ -137,7 +66,7 @@ class SpellGraph {
         emit('absorb battery', 'power', held, 'Convert the charge into a ward')
       }
       if (held.noun === 'berry') {
-        for (const target of ['mole', 'griffin', 'enemy'])
+        for (const target of [...catalog.hungry, 'enemy'])
           emit('feed ' + target, 'feed', held, 'Befriend a hungry creature')
         emit('eat berry', 'snack', held, 'Recover one heart')
       }
@@ -158,7 +87,7 @@ class SpellGraph {
         if ((verb === 'grow' && obj.big) || (verb === 'break' && obj.shard)) continue
         if ((verb === 'burn' && obj.burning) || (tag === 'hot' && obj.burning)) continue
         const base = verb + ' ' + obj.noun
-        emit(base, verb, obj, desc, requires ? heat : null)
+        emit(base, verb, obj, desc, requires ? this.select(requires)[0] : null)
         if (verb !== 'throw' || tag !== 'portable') continue
         if (obj.burning) emit('throw burning ' + obj.noun, verb, obj, desc)
         if (obj.big) emit('throw big ' + obj.noun, verb, obj, desc)
@@ -193,49 +122,17 @@ class SpellGraph {
     const belt = this.select('belt')[0],
       valve = this.select('valve')[0],
       piston = this.select('piston')[0]
-    for (const [noun, verb, command, description, extras] of [
-      [
-        'magnet',
-        'magnetize',
-        'activate magnet',
-        'Gather metal under the crane',
-        [
-          'magnetize',
-          'magnetize enemy',
-          'magnetize magnet',
-          'power magnet',
-          'spark magnet',
-          'turn magnet',
-          'call magnet',
-        ],
-      ],
-      [
-        'fan',
-        'draft',
-        'reverse fan',
-        'Turn the draft against airborne threats',
-        ['push fan', 'turn fan', 'power fan', 'spark fan', 'spin fan', 'start fan'],
-      ],
-      [
-        'coil',
-        'arc',
-        'charge coil',
-        'Discharge through wet machinery',
-        [
-          'spark coil',
-          'overload coil',
-          'lightning coil',
-          'power coil',
-          'turn coil',
-          'fire coil',
-          'burn coil',
-        ],
-      ],
-    ]) {
+    for (const [noun, control] of catalog.commands) {
+      const { verb, command, description, extras = [], requires, hit } = control
       const target = this.select(noun)[0]
       if (!target) continue
       const phrase = this.normalize(command)
-      emit(phrase, verb, target, description)
+      const source = requires && this.select(requires).find((node) => node !== target)
+      if (requires && !source) continue
+      emit(phrase, verb, target, description, source)
+      const action = out.get(phrase)
+      action.control = noun
+      if (hit) action.hit = hit
       for (const text of [noun, 'activate ' + noun, ...extras]) alias(this.normalize(text), phrase)
     }
     const assembly = this.select('assembly')[0],
@@ -407,6 +304,17 @@ class SpellGraph {
       return local
     return base
   }
+  controlHints() {
+    const keys = []
+    for (const [name, control] of catalog.commands)
+      if (
+        control.clue &&
+        this.index.get(name)?.size &&
+        (!control.requires || this.choices().get(this.normalize(control.command))?.control === name)
+      )
+        keys.push(name)
+    return keys
+  }
   normalize(str, explicitAim = false) {
     if (
       /^(shoot|spark|zap|hit|strike|pierce) (?:the )?(heart|core|weak spot|weak point)$/i.test(
@@ -551,6 +459,7 @@ class SpellGraph {
     if (
       !possible &&
       !canonical.has(first) &&
+      !catalog.words.has(first) &&
       !['shoot', 'plant', 'set', 'pick', 'reverse'].includes(first)
     ) {
       return {
@@ -627,7 +536,8 @@ class SpellGraph {
   recognizesWord(word) {
     const key = word.toLowerCase()
     return (
-      /^[a-z]+(?:-[a-z]+)*$/.test(key) && (canonical.has(key) || !!aimed({ verb: 'throw' }, key))
+      /^[a-z]+(?:-[a-z]+)*$/.test(key) &&
+      (canonical.has(key) || catalog.words.has(key) || !!aimed({ verb: 'throw' }, key))
     )
   }
   resolve(str) {
@@ -674,12 +584,8 @@ function aimed(action, aim) {
     selector = 'farthest'
   else if (['caster', 'mage', 'witch', 'sorcerer', 'spellcaster', 'hex'].includes(label))
     selector = 'caster'
-  else if (
-    ['oak', 'bot', 'drone', 'king', 'moth', 'cap', 'snail', 'mole', 'ghost', 'griffin'].includes(
-      canonical.get(label)
-    )
-  )
-    selector = canonical.get(label)
+  else if (Object.hasOwn(catalog.actors, canonical.get(label) || label))
+    selector = canonical.get(label) || label
   else if (['heart', 'core', 'weak point', 'weak spot'].includes(label)) selector = 'heart'
   else if (['boss', 'elder', 'thorn elder', 'antlers', 'giant'].includes(label)) selector = 'elder'
   else if (['charging', 'rushing', 'charger'].includes(label)) selector = 'charging'
@@ -697,24 +603,14 @@ function selectFoe(foes, aim) {
   const visible = foes.filter((f) => f.x <= 1450 && f.hp > 0).sort((a, b) => a.x - b.x)
   if (aim === 'farthest') return visible.at(-1)
   return visible.find((f) => {
+    if (Object.hasOwn(catalog.actors, aim)) return f.role === aim
     switch (aim) {
-      case 'oak':
-      case 'bot':
-      case 'drone':
-      case 'king':
-      case 'mole':
-      case 'ghost':
-      case 'griffin':
-      case 'cap':
-      case 'moth':
-      case 'snail':
-        return f.role === aim
       case 'nearest':
         return true
       case 'shield':
         return f.guard
       case 'caster':
-        return f.role === 'drone' || f.role === 'hex' || f.role === 'ghost' || f.boss
+        return catalog.matches(f.role, 'caster') || f.role === 'hex' || f.boss
       case 'heart':
         return f.boss && !f.guard
       case 'elder':

@@ -14,7 +14,7 @@ function hungry(action) {
       !f.flurry &&
       !f.reversed &&
       f.x <= 1450 &&
-      ['mole', 'griffin'].includes(f.role) &&
+      catalog.matches(f.role, 'hungry') &&
       (role === 'enemy' || role === f.role)
   )
 }
@@ -55,7 +55,7 @@ function useRelic(verb, o, friend) {
     } else {
       const volley = {}
       for (const f of foes) {
-        if (!machineSize[f.role] || f.x > 1450) continue
+        if (!catalog.matches(f.role, 'machine') || f.x > 1450) continue
         const shorted = f.wet > 0
         if (shorted) {
           if (f.dynamo) disableSystem(f, 'dynamo')

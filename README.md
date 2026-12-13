@@ -78,6 +78,8 @@ node --test
 node scripts/balance.js --wave=7 --replay="rain,volt" --guard
 ```
 
+See [adding interactions](docs/INTERACTIONS.md) for a tested example of adding a material, machine and enemy together.
+
 See [profiling and benchmarks](docs/PERFORMANCE.md) to measure frame times or compare simulation speed.
 
 The [balance simulator](docs/BALANCE.md) also searches for short, repeatable strategies across all 30 waves. It runs the browser's combat code with a simulated typing clock.
@@ -87,7 +89,9 @@ The [balance simulator](docs/BALANCE.md) also searches for short, repeatable str
 | [src/spells.js](src/spells.js) and [src/vocabulary.js](src/vocabulary.js)   | Spell rules, aliases, targeting and typo repair       |
 | [src/campaign.js](src/campaign.js) and [src/encounter.js](src/encounter.js) | Waves, enemy behavior and weather                     |
 | [src/rhythm.js](src/rhythm.js) and [src/hits.js](src/hits.js)               | Beat maps, impact timing and juggling                 |
-| [src/game.js](src/game.js)                                                  | Input, casting, combat and rendering                  |
+| [src/content.js](src/content.js) | Material properties, creature traits, control recipes and reactions |
+| [src/casting.js](src/casting.js) and [src/combat.js](src/combat.js) | Cast validation, effects and impacts |
+| [src/game.js](src/game.js) and [src/scene.js](src/scene.js) | Input, frame loop, scene rendering and resolution |
 | [index.html](index.html)                                                    | Script load order shared by the browser and simulator |
 
 On macOS, `node scripts/vocabulary.js` can suggest related words using Swift and Apple's English word embeddings. Review suggestions before adding them to the vocabulary. This tool is optional.

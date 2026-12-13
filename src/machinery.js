@@ -25,20 +25,7 @@ function installMachinery(stage) {
 function connectControls(p, stage) {
   p.shared = stage.shared || (stage.floors && p.floor === stage.floors.length - 1)
   for (const name of p.controls)
-    graph.add(
-      name,
-      {
-        belt: 1100,
-        valve: 405,
-        magnet: 725,
-        fan: 420,
-        coil: 640,
-        piston: 965,
-        assembly: 1210,
-        radio: 535,
-      }[name],
-      { hydraulic: !!stage.hydraulic, shared: !!p.shared }
-    )
+    graph.add(name, catalog.controls[name].x, { hydraulic: !!stage.hydraulic, shared: !!p.shared })
 }
 function nextLanding(p, dt) {
   if (!p.ascent) {

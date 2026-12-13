@@ -1,21 +1,6 @@
 // Each clearing owns local world coordinates. Only the renderer applies camera travel.
 const spacing = 1450
-const props = new Set([
-  'scrap',
-  'drum',
-  'burner',
-  'battery',
-  'berry',
-  'bell',
-  'flute',
-  'stone',
-  'barrel',
-  'wood',
-  'ash',
-  'fire',
-  'seeds',
-  'crystal',
-])
+const props = new Set(Object.keys(catalog.sizes))
 const frames = {
   mage: [313, 313, 296, 313, 318, 316, 289, 316, 316, 314, 308, 304],
   imp: [295, 297, 290, 269, 266, 281, 292, 292, 290, 288, 290, 296],
@@ -270,7 +255,7 @@ function moveFoe(f, dt) {
     if (f.role === 'king') f.x = Math.min(1270, f.x)
     f.recoil -= shift
   }
-  if (['drone', 'moth', 'ghost', 'griffin'].includes(f.role)) return
+  if (catalog.matches(f.role,'flying')) return
   if (f.vy || f.y < 0) {
     f.vy += 2150 * dt
     f.y += f.vy * dt
@@ -309,14 +294,10 @@ function moveFoe(f, dt) {
       break
     }
     if (lead > 100) continue
-    if (
-      (o.noun === 'barrel' || o.noun === 'drum' || o.noun === 'wood') &&
-      o.x > 300 &&
-      !(o.vx < 0)
-    ) {
+    if (catalog.has(o.noun, 'fuel') && o.x > 300 && !(o.vx < 0)) {
       o.vx = -585
       burst(o.x, -20, 16, '#cf9042', 130)
-    } else if (o.noun === 'stone' || o.noun === 'scrap') {
+    } else if (catalog.has(o.noun, 'heavy')) {
       f.vy = -685
       f.y = -1
     }
@@ -368,16 +349,20 @@ function drawFoe(f, w) {
     ctx.translate(x * 2, 0)
     ctx.scale(-1, 1)
   }
-  if (f.role === 'hex') ctx.filter = 'hue-rotate(70deg)'
-  if (f.flash > 0.13) ctx.filter = 'brightness(210%)'
-  else if (f.slow > 0) ctx.filter = 'grayscale(70%)'
-  if (f.role === 'oak') drawOak(x, y, w, f.stride)
-  else if (machineSize[f.role]) {
-    drawMachine(f.role, x, y, w, f.stride)
+  const tint = f.flash > 0.13 ? 'brightness(210%)' : f.slow > 0 ? 'grayscale(70%)' : null
+  if (machineSize[f.role]) {
+    // A canvas filter applies to every subsequent stroke. Never let the hull
+    // tint reach the live coils, weak points or other separately drawn parts.
+    drawMachine(f.role, x, y, w, f.stride, tint)
     if (f.role === 'king') drawKingWorks(f)
-  } else if (visitors[f.role]) drawVisitor(f.role, x, y, w, f.stride)
-  else if (species[f.role]) drawSpecies(f, x, y, w)
-  else pose(key, frame, x, y, w)
+  } else {
+    if (tint) ctx.filter = tint
+    else if (f.role === 'hex') ctx.filter = 'hue-rotate(70deg)'
+    if (f.role === 'oak') drawOak(x, y, w, f.stride)
+    else if (visitors[f.role]) drawVisitor(f.role, x, y, w, f.stride)
+    else if (species[f.role]) drawSpecies(f, x, y, w)
+    else pose(key, frame, x, y, w)
+  }
   ctx.restore()
   if (f.brace) {
     ctx.save()

@@ -167,6 +167,7 @@ test('enemy speed scales walking, rushes and orb timing without speeding up stat
     const dash = { ...foe, dash: true }
     const noop = () => {}
     const state = {
+      catalog: require('../src/content').worldContent,
       window: { location: { search } }, URLSearchParams, foes: [foe, dash],
       level: 0, stages: [{}], progress: {}, beat: 1, ward: null, orb: null, orbTimer: 2,
       species: { hex: true }, graph: { index: new Map(), add: noop }, moveFoe: noop, creatureStep: noop, syncParts: noop,
