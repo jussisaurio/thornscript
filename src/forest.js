@@ -1,10 +1,10 @@
 // Midground foliage and canopy performers share the music clock. All positions
 // are in parallax layers, outside the targetable scene graph.
-function leafOval(x, y, w, h, angle, fill) {
-  ctx.fillStyle = fill
-  ctx.beginPath()
-  ctx.ellipse(x, y, w, h, angle, 0, Math.PI * 2)
-  ctx.fill()
+function leafOval(x, y, w, h, angle, fill, pen = ctx) {
+  pen.fillStyle = fill
+  pen.beginPath()
+  pen.ellipse(x, y, w, h, angle, 0, Math.PI * 2)
+  pen.fill()
 }
 function perchOwl(x, y, b, scale, night) {
   const u = b - Math.floor(b),

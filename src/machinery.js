@@ -487,3 +487,18 @@ function stepOverhead(p, dt) {
     p.returning = null
   }
 }
+
+// Shared by the input preview, cast validation and simulation policies.
+// Checking a command must never trigger the machinery's feedback animation.
+function machineBlock(action) {
+  if (!progress.plant) return
+  if (action.verb === 'shutdown' && graph.select('cable').length)
+    return 'Shield powered · follow the cable'
+  const king = foes.find((f) => f.role === 'king')
+  if (action.verb === 'seize' && king?.guard) return 'The ward covers the rotor'
+  if (action.verb === 'short' && !(king?.wet > 0)) return 'Dry winding · the charge won’t jump'
+  if (action.aim === 'heart' && king)
+    return king.rotor || king.dynamo
+      ? 'No heart · trace the moving parts'
+      : 'Armor offline · hit the chassis'
+}

@@ -146,7 +146,16 @@ test('all campaign encounters have a winning route at 60 WPM', () => {
       'reflect',
       'zap',
     ],
-    ['reverse belt', 'throw big scrap', 'take battery', 'overload', 'zap', 'zap', 'reflect', 'throw scrap'],
+    [
+      'reverse belt',
+      'throw big scrap',
+      'take battery',
+      'overload',
+      'zap',
+      'zap',
+      'reflect',
+      'throw scrap',
+    ],
     [
       'slam piston',
       'zap',
@@ -528,4 +537,42 @@ test('a lit cask detonates locally after six beats, even without a second comman
   const missed = burn(17, 7)
   assert.equal(missed.casts, 1)
   assert.equal(missed.damage, 0)
+})
+
+test('priority rules wait for threats and do not invent unlisted attacks', () => {
+  const r = sim.run([], { wave: 4, priority: ['reflect'], trace: true })
+  assert.ok(r.win)
+  assert.equal(r.events.length, 1)
+  assert.equal(r.events[0].rule, 'reflect')
+  assert.ok(r.events[0].at > 1.6)
+  const idle = sim.run([], { wave: 1, seconds: 5, priority: ['reflect'] })
+  assert.equal(idle.keys, 0)
+  assert.equal(idle.casts, 0)
+})
+
+test('priority rules can feed a mole and reply using the actual timed line', () => {
+  const priority = ['feed mole', 'take berry', '@reply', 'zap']
+  const play = () => sim.run([], { wave: 12, priority, trace: true })
+  const r = play()
+  assert.equal(r.events[0].text, 'take berry')
+  assert.equal(r.events[1].text, 'feed mole')
+  assert.ok(r.events.some((e) => e.rule === '@reply' && e.text !== e.rule && e.accepted))
+  assert.deepEqual(r.events, play().events)
+})
+
+test('policy search validates discovered rules against multiple speeds and layouts', () => {
+  const { findPolicies } = require('../scripts/policies')
+  const result = findPolicies(sim, { wave: 4, depth: 1, width: 3 })
+  assert.ok(result.screened >= 4)
+  assert.ok(result.results.some((r) => r.priority[0] === 'reflect' && r.wins === 9))
+})
+
+test('audit sees real ward and lesson metadata from the campaign', () => {
+  const { audit } = require('../scripts/audit')
+  assert.ok(sim.stages[1].focus)
+  const { trials } = audit(
+    { ...sim, candidates: () => ['zap'], renewable: () => [] },
+    { waves: [2] }
+  )
+  assert.equal(trials, 2 * 2 * 9)
 })

@@ -47,3 +47,17 @@ Spell traces include the clean streak and available Typo Mana. Each trial starts
 Use `--players` to compare six trials per encounter across three layouts. Add `--wave=9` to isolate the Glass Trail, or `--no-perks` to see how a fresh practice start plays. Compare clears, hearts and time with the encounter's `why` in [campaign.js](../src/campaign.js). Check that a player has time to notice the new opportunity, type an answer and recover from a miss before adding another threat.
 
 The [profiles](../scripts/players.js) assume 30, 45, 60 and 90 WPM with progressively shorter thinking times, fewer typos and different spell preferences. Each chooses a familiar command from the scene and spends time typing while enemies move. They skip heckles. Each trial starts with five hearts and simulates previous random perk awards independently. Damage, inventory and streaks from earlier fights do not carry over. These are pacing probes, not estimates of real campaign completion rates.
+
+## Searching for reactive strategies
+
+```sh
+node scripts/balance.js --policies --wave=12
+node scripts/balance.js --priority="zap,reflect" --wave=12
+node scripts/balance.js --priority="feed mole,take berry,@reply,zap" --wave=12
+```
+
+A priority list starts at the top after every decision. The last example feeds a mole if carrying a berry, otherwise picks one up if possible, answers a taunt if there is enough time, then tries a basic shot. When nothing applies the player waits. A rule can become invalid while the player types. Abandoned attempts still cost time and keys. The trace shows which rule submitted each command.
+
+The search takes spells from the room’s state search and tries adding a rule at either end of a priority list. It keeps six distinct first choices and explores up to three rules by default. Change these with `--width` and `--depth`. A finalist must have used every rule in the initial trial. Finalists get up to 90 seconds across three layouts and three speeds. Omit `--wave` to scan the campaign.
+
+These players have perfect spelling, a jittered 200 ms average decision delay, and no free counters. They know whether a recipe is available, so treat wins as leads for playtesting. A short list containing `@reply` still requires typing each monster’s actual words. This search can miss useful rules that never fired on the initial layout, and it cannot plan around a future event that requires starting a command early.

@@ -523,17 +523,16 @@ function modal(kind) {
   panel.querySelector('section').innerHTML = book
     ? journalPage() +
       '<p>Pair a verb with something you see. Press Enter to cast. Use adjectives to combine effects. Press ? for clues about the current scene.</p><details><summary>Show vocabulary and combat tips</summary><p style="color:#ffda8b">throw · burn · grow · break · blast · scatter · shatter · reflect · absorb · pour · freeze · call · clear · lightning</p><p>Take one object into the next scene. Picking up another swaps them. Drop sets it down. Try eating fruit or feeding it to a creature. Taking and dropping leave your clean streak unchanged.</p><p>Quick throws aim at the nearest foe. Add “at” and a target to aim past it. Try closest, farthest, shield, caster or elder. Heavy stones and scrap break wards. Shattering a ward staggers its owner. Freeze enemies in rain to make them brittle. Shards hit nearby foes. Red flashes signal a rush. Shoot incoming objects out of the air, reflect them or catch them. Shoot alone prioritizes incoming danger. Push interrupts a rush without damage. Nearby enemies resist another push for five seconds. Wind still spreads burning fuel. Reverse a rush to knock down the charger and crack a ward behind it. Reflected shots hit only the sender. Wards block them. Gold chevrons mean the pack is ready to bat your next throw back. Switch actions to break their stance or turn the return into a counter. Changing verbs builds power.</p><p>Each forest clearing holds one storm, including natural rain. Lightning, freezing, clearing the sky or waiting eight seconds spends it. Wet foes conduct it and antlers draw it. Wards ground it. Direct fire consumes its flame. Lit oil barrels explode after six beats. Oil splashes the target and close neighbors. It repels rain and lets fire bypass wards. Wind spreads flames. Wet targets take only one fire damage and the steam interrupts a rush. Rain feeds vines. Wet ash sticks. Growing an object slows the pack.</p><p>Basic shots share two charges. Each takes six seconds to refill. Intercepting projectiles and charging crystals are free. Try <strong>push</strong> to buy time.</p><p>Every three clean casts restore one Typo Mana, up to two. A small, unambiguous spelling mistake automatically spends one to cast the corrected spell. Corrections and unknown spells reset your streak. Taking, dropping and plain pushes do not charge mana. WPM counts five typed characters per word over the last 15 seconds of play.</p></details><h3>Discovered spells</h3>' +
-      (Array.from(
-        discoveries,
-        (s) =>
+      (Array.from(discoveries, (s) => {
+        const action = graph.resolve(s)
+        return (
           '<article><strong>' +
           s +
           '</strong><span>' +
-          (graph.resolve(s) && (!graph.resolve(s).aim || selectFoe(foes, graph.resolve(s).aim))
-            ? 'Ready'
-            : 'Unavailable') +
+          (action && (!action.aim || selectFoe(foes, action.aim)) ? 'Ready' : 'Unavailable') +
           '</span></article>'
-      ).join('') || 'Your first discovery awaits.')
+        )
+      }).join('') || 'Your first discovery awaits.')
     : (ended ? '<p>' + journal.size + ' combos discovered</p>' : '') +
       '<p>Wave ' +
       (level + 1) +
@@ -740,31 +739,16 @@ function cast() {
     return
   }
   const action = exact || fix
-  const king = foes.find((f) => f.role === 'king')
-  let blocked
-  if (action.verb === 'shutdown' && graph.select('cable').length) {
-    progress.plant.blocked = 0.75
-    blocked = 'Shield powered · follow the cable'
-  } else if (action.verb === 'seize' && king?.guard) blocked = 'The ward covers the rotor'
-  else if (action.verb === 'short' && !(king?.wet > 0))
-    blocked = 'Dry winding · the charge won’t jump'
-  else if (action.aim === 'heart' && king)
-    blocked =
-      king.rotor || king.dynamo
-        ? 'No heart · trace the moving parts'
-        : 'Armor offline · hit the chassis'
+  const blocked = machineBlock(action)
   if (blocked) {
+    if (action.verb === 'shutdown') progress.plant.blocked = 0.75
     tell(blocked)
     input.select()
     note(155, 0.2, 0.05, 60)
     return
   }
   const aim = action.aim || (action.verb === 'pour' ? 'nearest' : null)
-  const locked = aim
-    ? selectFoe(foes, aim)
-    : (exact || fix).target?.frozen
-      ? (exact || fix).target.owner
-      : null
+  const locked = aim ? selectFoe(foes, aim) : action.target?.frozen ? action.target.owner : null
   if (aim && !locked) {
     tell(
       aim === 'heart' && foes.some((f) => f.boss && f.guard)
@@ -1204,7 +1188,7 @@ function shotTarget(s) {
 }
 function tick(dt) {
   for (const d of departures) d.age += dt
-  departures = departures.filter((d) => d.age < 1)
+  if (departures.length) departures = departures.filter((d) => d.age < 1)
   advanceMusic(dt)
   if (phase === 'playing' && life) advanceStrikes()
   if (accents.length) playAccents()
@@ -1223,12 +1207,12 @@ function tick(dt) {
     p.vy += 480 * dt
     p.ttl -= dt
   }
-  dust = dust.filter((p) => p.ttl > 0)
+  if (dust.length) dust = dust.filter((p) => p.ttl > 0)
   for (const l of labels) {
     l.ttl -= dt
     l.y -= dt * 65
   }
-  labels = labels.filter((l) => l.ttl > 0)
+  if (labels.length) labels = labels.filter((l) => l.ttl > 0)
   if (progress.finale) stepFinale(dt)
   moveCamera(dt)
   if (phase === 'curtain') {
@@ -1839,6 +1823,9 @@ function draw() {
 }
 let previous = performance.now()
 function frame(now) {
+  const profile = frameProfile && !document.hidden && !panel.open && !$('intermission').open
+  const start = profile && performance.now()
+  let simulated, hud
   if ($('intermission').open) {
     advanceMusic((now - previous) / 1000)
     updateTally(now)
@@ -1848,12 +1835,16 @@ function frame(now) {
     if (phase !== 'curtain') typing.advance(elapsed)
     if (speed !== typing.live) $('wpm').textContent = typing.live + ' WPM'
     tick(Math.min(0.05, elapsed))
+    if (profile) simulated = performance.now()
     showSparkMeter()
     updateHeckles()
     updateClue()
+    if (profile) hud = performance.now()
     draw()
   }
+  const drawn = profile && performance.now()
   spectator?.advance(Math.min(0.05, (now - previous) / 1000))
+  if (profile) frameProfile.record(now - previous, start, simulated, hud, drawn, performance.now())
   previous = now
   requestAnimationFrame(frame)
 }
@@ -1877,6 +1868,7 @@ function syncInk(event) {
   const action = !reply && text.trim() && graph.resolve(text)
   const ready =
     !!action &&
+    !machineBlock(action) &&
     (!usesSpark(action) || progress.sparks >= 1) &&
     (!action.aim || !!selectFoe(foes, action.aim)) &&
     (action.verb !== 'feed' || !!hungry(action))

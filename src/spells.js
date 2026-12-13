@@ -80,11 +80,15 @@ const rules = [
   ['push', ['alive'], 'Push nearby enemies back or interrupt a charge'],
   ['spark', [], 'Strike the nearest foe'],
 ]
+// Recipes depend on membership, tags and the current projectile payload. Keep the
+// derived map outside snapshots so cloned timelines bind their own targets.
+const recipeCache = new WeakMap()
 class SpellGraph {
   nodes = new Map()
   index = new Map()
   next = 0
   add(noun, x, props = {}) {
+    recipeCache.delete(this)
     const node = { id: ++this.next, noun, x, ...props }
     this.nodes.set(node.id, node)
     const tags = [noun, ...materials[noun], ...Object.keys(props).filter((k) => props[k] === true)]
@@ -97,13 +101,20 @@ class SpellGraph {
     return node
   }
   remove(node) {
+    recipeCache.delete(this)
     this.nodes.delete(node.id)
     for (const ids of this.index.values()) ids.delete(node.id)
   }
   select(tag) {
-    return Array.from(this.index.get(tag) || [], (id) => this.nodes.get(id))
+    const ids = this.index.get(tag)
+    const result = []
+    if (ids) for (const id of ids) result.push(this.nodes.get(id))
+    return result
   }
   choices() {
+    const cached = recipeCache.get(this)
+    const incoming = this.select('orb')[0]?.payload
+    if (cached && cached.incoming === incoming) return cached.options
     const out = new Map()
     const emit = (phrase, verb, target, desc, source, mods = []) => {
       if (!out.has(phrase) || target?.held)
@@ -374,12 +385,12 @@ class SpellGraph {
           alias(this.normalize(v + branch), source)
       }
     }
-    const incoming = this.select('orb')[0]?.payload
     if (incoming) {
       alias('reflect ' + incoming, 'reflect orb')
       alias('absorb ' + incoming, 'absorb orb')
     }
     alias('reflect', out.has('reflect orb') ? 'reflect orb' : 'reflect rush')
+    recipeCache.set(this, { incoming, options: out })
     return out
   }
   // A carried forest item keeps its own name. Otherwise familiar commands

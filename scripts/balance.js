@@ -21,6 +21,19 @@ if (
 const replay = option('replay', '')
 const { search, validate, score, diverse } = require('./search')
 const guard = args.includes('--guard')
+const priority = option('priority')
+if (priority !== undefined) {
+  const rules = priority.split(',').map((s) => s.trim())
+  if (rules.some((x) => !x) || guard || replay) throw Error('Use a single nonempty priority list')
+  console.log(
+    JSON.stringify(
+      sim.run([], { wave, seed, wpm, priority: rules, trace: true, seconds: 90 }),
+      null,
+      2
+    )
+  )
+  return
+}
 if (replay) {
   const loop = replay.split(',').map((s) => s.trim())
   if (loop.some((x) => !x)) throw Error('Empty command in replay')
@@ -30,11 +43,23 @@ if (replay) {
   console.log(JSON.stringify(result, null, 2))
   process.exit()
 }
-const width = Number(option('width', 12)),
-  depth = Number(option('depth', 5))
+const policies = args.includes('--policies')
+const width = Number(option('width', policies ? 6 : 12)),
+  depth = Number(option('depth', policies ? 3 : 5))
 if (![width, depth].every((n) => Number.isSafeInteger(n) && n > 0))
   throw Error('Use positive integral width and depth')
 const waves = option('wave') ? [wave] : Array.from({ length: sim.waveCount }, (_, i) => i + 1)
+if (policies) {
+  const { findPolicies } = require('./policies')
+  const rows = waves.map((wave) => findPolicies(sim, { wave, seed, wpm, width, depth }))
+  if (args.includes('--json')) console.log(JSON.stringify(rows))
+  else
+    for (const { wave, screened, results } of rows) {
+      console.log(sim.stages[wave - 1].name, screened, 'policies screened')
+      console.table(results.map((r) => ({ ...r, priority: r.priority.join(' > ') })))
+    }
+  return
+}
 if (args.includes('--players')) {
   const { measurePlayers } = require('./players')
   const rows = measurePlayers(sim, waves, seed, !args.includes('--no-perks'))

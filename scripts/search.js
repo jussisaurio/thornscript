@@ -46,6 +46,7 @@ function key(node) {
     f.tripped,
     bucket(f.stumble || 0),
     f.reversed,
+    s.foes.indexOf(f.lastCollision),
     bucket(f.root),
     bucket(f.windResist || 0),
     bucket(f.windup),

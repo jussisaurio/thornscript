@@ -75,16 +75,7 @@ function botTarget(f) {
     f.hp > (f.flurry?.remaining || 0)
   )
 }
-function planTurn(player) {
-  if (progress.plant?.printing) {
-    if (graph.select('magnet').length && foes.some(botTarget))
-      return { intended: 'activate magnet', objective: true }
-    if (progress.plant.lift?.group.some((f) => f.magnetized)) return
-    return {
-      intended: graph.select('cable').length ? 'cut cable' : 'break assembly',
-      objective: true,
-    }
-  }
+function planReply(player) {
   if (heckle && botTarget(heckle.speaker)) {
     const { speaker, line, end } = heckle
     const key = 12 / player.wpm
@@ -95,6 +86,19 @@ function planTurn(player) {
     if ((line.length + 1) * key + 0.08 < Math.min(windowLeft + grace, safe))
       return { intended: line, reply: heckle }
   }
+}
+function planTurn(player) {
+  if (progress.plant?.printing) {
+    if (graph.select('magnet').length && foes.some(botTarget))
+      return { intended: 'activate magnet', objective: true }
+    if (progress.plant.lift?.group.some((f) => f.magnetized)) return
+    return {
+      intended: graph.select('cable').length ? 'cut cable' : 'break assembly',
+      objective: true,
+    }
+  }
+  const reply = planReply(player)
+  if (reply) return reply
   if (!foes.some(botTarget)) {
     if (orb && orb.x > 235 && orb.x < 1440)
       return {
@@ -105,7 +109,9 @@ function planTurn(player) {
   }
   const intended = chooseSpell(player)
   if (!intended) return
-  const action = graph.resolve(intended)
+  return spellTurn(intended)
+}
+function spellTurn(intended, action = graph.resolve(intended)) {
   const part = ['rotor', 'coolant', 'dynamo'].includes(action?.target?.noun)
     ? action.target.noun
     : null

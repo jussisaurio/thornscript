@@ -1,28 +1,51 @@
 // Three depths of machinery share the music clock. Only the working line
 // follows the combat camera and the direction of the player's drive.
-function alloy(x, y, w, h, vertical = false, brass = false) {
-  const grad = ctx.createLinearGradient(x, y, x + (vertical ? w : 0), y + (vertical ? 0 : h))
+function alloy(x, y, w, h, vertical = false, brass = false, pen = ctx) {
+  const grad = pen.createLinearGradient(x, y, x + (vertical ? w : 0), y + (vertical ? 0 : h))
   const colors = brass
     ? ['#442331', '#ffb04a', '#fff3a7', '#cc6b22', '#713529', '#321b26', '#b36128']
     : ['#121427', '#667698', '#c0d3d7', '#576883', '#283451', '#0e1124', '#445070']
   for (const [i, t] of [0, 0.09, 0.16, 0.29, 0.58, 0.91, 1].entries())
     grad.addColorStop(t, colors[i])
-  ctx.fillStyle = grad
-  ctx.fillRect(x, y, w, h)
-  ctx.strokeStyle = '#090d1e'
-  ctx.lineWidth = 2
-  ctx.strokeRect(x, y, w, h)
+  pen.fillStyle = grad
+  pen.fillRect(x, y, w, h)
+  pen.strokeStyle = '#090d1e'
+  pen.lineWidth = 2
+  pen.strokeRect(x, y, w, h)
 }
-function hub(x, y, r, ink) {
-  leafOval(x, y, r, r, 0, '#090d1e')
-  leafOval(x, y, r * 0.79, r * 0.79, 0, ink)
-  leafOval(x, y - r * 0.36, r * 0.47, r * 0.21, 0, '#ffffff77')
+function hub(x, y, r, ink, pen = ctx) {
+  leafOval(x, y, r, r, 0, '#090d1e', pen)
+  leafOval(x, y, r * 0.79, r * 0.79, 0, ink, pen)
+  leafOval(x, y - r * 0.36, r * 0.47, r * 0.21, 0, '#ffffff77', pen)
 }
+// Bake each fixed gear design once. Rotation and position still follow the beat.
+const gearSprites = new Map()
 function cog(x, y, r, angle, light, teeth = 20) {
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(angle)
-  ctx.scale(r / 100, r / 100)
+  if (typeof OffscreenCanvas === 'undefined') {
+    ctx.scale(r / 100, r / 100)
+    paintGear(ctx, light, teeth)
+  } else {
+    const radius = r > 100 ? 256 : r > 42 ? 128 : 64
+    const key = light + '/' + teeth + '/' + radius
+    let image = gearSprites.get(key)
+    if (!image) {
+      const half = radius * 1.125
+      image = new OffscreenCanvas(2 * half, 2 * half)
+      const pen = image.getContext('2d')
+      pen.translate(half, half)
+      pen.scale(radius / 100, radius / 100)
+      paintGear(pen, light, teeth)
+      gearSprites.set(key, image)
+    }
+    const half = r * 1.125
+    ctx.drawImage(image, -half, -half, half * 2, half * 2)
+  }
+  ctx.restore()
+}
+function paintGear(ctx, light, teeth) {
   const turn = (2 * Math.PI) / teeth
   ctx.beginPath()
   for (let i = 0; i < teeth; i++) {
@@ -48,13 +71,35 @@ function cog(x, y, r, angle, light, teeth = 20) {
   ctx.stroke()
   for (let i = 0; i < 8; i++) {
     ctx.rotate(Math.PI / 4)
-    alloy(-8, 12, 16, 63, true)
-    hub(0, 81, 4, '#ffb554')
+    alloy(-8, 12, 16, 63, true, false, ctx)
+    hub(0, 81, 4, '#ffb554', ctx)
   }
-  hub(0, 0, 35, '#825234')
-  hub(0, 0, 25, '#363859')
-  hub(0, 0, 13, light)
-  ctx.restore()
+  hub(0, 0, 35, '#825234', ctx)
+  hub(0, 0, 25, '#363859', ctx)
+  hub(0, 0, 13, light, ctx)
+}
+// Two fixed spans per room. Only slats and cargo move relative to a span.
+const rollerSprites = new Map()
+function paintTrack(pen, length, light) {
+  // Triangular steel spans and a suspended return track.
+  pen.strokeStyle = '#15182d'
+  pen.lineWidth = 7
+  pen.beginPath()
+  pen.moveTo(0, 28)
+  for (let i = 0; i < length; i += 92) {
+    pen.lineTo(i + 46, 59)
+    pen.lineTo(i + 92, 28)
+  }
+  pen.stroke()
+  alloy(0, 56, length, 8, false, false, pen)
+  alloy(0, 1, length, 27, false, false, pen)
+  for (let i = -2; i < length / 37 + 2; i++) {
+    hub(i * 37, 18, 8, '#718498', pen)
+  }
+  for (let i = 0; i < length; i += 115) {
+    pen.fillStyle = light
+    pen.fillRect(i, 29, 53, 3)
+  }
 }
 function rollerLine(x, y, length, offset, light, tilt, heat) {
   ctx.save()
@@ -79,27 +124,21 @@ function rollerLine(x, y, length, offset, light, tilt, heat) {
       for (const side of [-1, 1]) alloy(at + side * 30 - 6, -37, 12, 24, true)
     }
   }
-  // Triangular steel spans and a suspended return track.
-  ctx.strokeStyle = '#15182d'
-  ctx.lineWidth = 7
-  ctx.beginPath()
-  ctx.moveTo(0, 28)
-  for (let i = 0; i < length; i += 92) {
-    ctx.lineTo(i + 46, 59)
-    ctx.lineTo(i + 92, 28)
+  if (typeof OffscreenCanvas === 'undefined') paintTrack(ctx, length, light)
+  else {
+    const key = light + '/' + length
+    let track = rollerSprites.get(key)
+    if (!track) {
+      track = new OffscreenCanvas(length, 68)
+      const pen = track.getContext('2d')
+      pen.translate(0, 2)
+      paintTrack(pen, length, light)
+      rollerSprites.set(key, track)
+    }
+    ctx.drawImage(track, 0, -2)
   }
-  ctx.stroke()
-  alloy(0, 56, length, 8)
-  alloy(0, 1, length, 27)
-  for (let i = -2; i < length / 37 + 2; i++) {
-    ctx.fillStyle = '#101426'
-    ctx.fillRect(i * 37 + (offset % 37), 0, 4, 10)
-    hub(i * 37, 18, 8, '#718498')
-  }
-  for (let i = 0; i < length; i += 115) {
-    ctx.fillStyle = light
-    ctx.fillRect(i, 29, 53, 3)
-  }
+  ctx.fillStyle = '#101426'
+  for (let i = -1; i <= length / 37 + 1; i++) ctx.fillRect(i * 37 + (offset % 37), 0, 4, 10)
   ctx.restore()
 }
 function steamJet(x, y, age, strength) {

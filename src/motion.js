@@ -105,7 +105,7 @@ function moveCamera(dt) {
   } else {
     const front = foes[0]
     const focus = front ? Math.min(1, Math.max(0, 1 - (front.x - 300) / 970)) : 0
-    const target = phase === 'ready' ? 0 : 36 - 85 * focus + castFlash * 58
+    const target = 36 - 85 * focus + castFlash * 58
     camera += (target - camera) * (1 - Math.exp(-dt * 5))
     zoom += (1 + focus * 0.062 + castFlash * 0.048 - zoom) * (1 - Math.exp(-dt * 5))
   }

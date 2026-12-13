@@ -264,3 +264,19 @@ test('failed actions distinguish missing opportunities, objects and unknown word
   assert.equal(g.unavailable('throw rock at fridge'), 'Unknown target “fridge”')
   assert.equal(g.unavailable('take rock at enemy'), 'That spell cannot be aimed')
 })
+
+test('cached spell options follow membership and projectile payload changes', () => {
+  const g = new SpellGraph()
+  const rock = g.add('stone', 0)
+  const choices = g.choices()
+  rock.x += 120
+  assert.equal(g.choices(), choices)
+  g.remove(rock)
+  assert.equal(g.resolve('throw rock'), undefined)
+  const orb = g.add('orb', 600)
+  assert.equal(g.resolve('catch rock'), undefined)
+  orb.payload = 'stone'
+  assert.equal(g.resolve('catch rock').target, orb)
+  g.remove(orb)
+  assert.equal(g.resolve('catch rock'), undefined)
+})

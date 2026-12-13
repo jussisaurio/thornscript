@@ -78,6 +78,8 @@ node --test
 node scripts/balance.js --wave=7 --replay="rain,volt" --guard
 ```
 
+See [profiling and benchmarks](docs/PERFORMANCE.md) to measure frame times or compare simulation speed.
+
 The [balance simulator](docs/BALANCE.md) also searches for short, repeatable strategies across all 30 waves. It runs the browser's combat code with a simulated typing clock.
 
 | Files                                                                       | What to change                                        |

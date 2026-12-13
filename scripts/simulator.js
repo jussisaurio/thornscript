@@ -29,7 +29,8 @@ function createSimulator() {
       })
     return elements.get(id)
   }
-  const context = vm.createContext({
+  const context = vm.createContext(vm.constants?.DONT_CONTEXTIFY)
+  Object.assign(context, {
     structuredClone,
     document: { getElementById },
     window: {},
@@ -44,21 +45,33 @@ function createSimulator() {
     clearTimeout() {},
     setTimeout() {},
   })
-  for (const [, file] of source('index.html').matchAll(/<script src="([^"]+)"/g))
-    vm.runInContext(source(file.split('?')[0]), context, { filename: file })
-  return vm.runInContext('(' + driver.toString() + ')()', context)
+  // One lexical scope keeps hot game functions out of the VM global proxy.
+  // Preserve browser ordering, with a separate realm and RNG for each simulator.
+  const scripts = Array.from(source('index.html').matchAll(/<script src="([^"]+)"/g), ([, file]) =>
+    source(file.split('?')[0])
+  )
+  const load = vm.compileFunction(
+    scripts.join('\n;\n') + '\n;return (' + driver.toString() + ')()',
+    [],
+    { parsingContext: context, filename: 'simulation.js' }
+  )
+  return load()
 }
 
 function driver() {
+  updateEffects = () => {
+    effects.length = 0
+  }
   // Mute presentation only. The real impact() still sets the freeze timer.
   showIntermission = (onContinue) => onContinue()
   refresh = tell = note = burst = float = () => {}
   modal = (kind) => {
     mode = kind
   }
+  let rng
+  Math.random = () => (rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0) / 4294967296
   function start(wave, variant, seed) {
-    let state = seed >>> 0
-    Math.random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
+    rng = seed >>> 0
     runNumber = variant - 1
     journal.clear()
     learned.clear()
@@ -121,17 +134,12 @@ function driver() {
       collect()
     }
     // Try concise synonyms as well. Shorter phrases have a real timing benefit.
-    const short = new Map()
-    for (const [word, key] of canonical)
-      if (!short.has(key) || word.length < short.get(key).length) short.set(key, word)
     for (const text of [...phrases]) {
-      const compact = text
-        .split(' ')
-        .map((w) => short.get(w) || w)
-        .join(' ')
-      if (graph.normalize(text) === graph.normalize(compact)) phrases.add(compact)
+      const compact = compactPhrase(text)
+      const normalized = graph.normalize(text)
+      if (normalized === graph.normalize(compact)) phrases.add(compact)
       const first = text.split(' ')[0]
-      if (graph.normalize(text) === graph.normalize(first)) phrases.add(first)
+      if (normalized === graph.normalize(first)) phrases.add(first)
     }
     for (const target of ['shield', 'farthest enemy', 'caster', 'elder']) {
       for (const action of ['throw rock', 'yeet barrel', 'zap'])
@@ -152,6 +160,25 @@ function driver() {
       .concat(progress.reserve)
       .reduce((sum, f) => sum + (f.printed ? 0 : f.hp), Number(!!progress.plant?.printing) * 4)
   const cleared = () => !foes.length && !progress.reserve.length && !progress.plant?.printing
+  // A priority list is a policy, not a rotation. Reconsider after each cast
+  // and wait if no rule applies. Never grant unlisted boss or ward counters.
+  function priorityTurn(player) {
+    for (const word of player.priority) {
+      if (word === '@reply') {
+        const reply = planReply(player)
+        if (reply) return reply
+        continue
+      }
+      const action = graph.resolve(word)
+      if (!action || (usesSpark(action) && progress.sparks < 1)) continue
+      if (action.aim && !selectFoe(foes, action.aim)) continue
+      if (action.verb === 'feed' && !hungry(action)) continue
+      if (machineBlock(action)) continue
+      const turn = spellTurn(word, action)
+      if (['shutdown', 'sabotage'].includes(action.verb)) turn.objective = true
+      if (stillRelevant(turn)) return turn
+    }
+  }
   function run(
     loop,
     {
@@ -164,10 +191,15 @@ function driver() {
       trace = false,
       guard = false,
       player = null,
+      priority = null,
       perks = [],
       simulateRewards = false,
     } = {}
   ) {
+    if (priority) {
+      if (player || guard || loop.length) throw Error('Use one policy per run')
+      player = { wpm, think: 0.2, typo: 0, priority }
+    }
     start(wave, variant, seed)
     for (const id of perks) {
       if (!Object.hasOwn(perkBook, id)) throw Error('Unknown perk ' + id)
@@ -182,6 +214,7 @@ function driver() {
     }
     const startingPerks = [...progress.perks]
     startMeasure()
+    const usedRules = priority && new Set()
     let typos = 0,
       thinking = 0
     // Separate from the game RNG so particle count never changes the next error.
@@ -215,10 +248,10 @@ function driver() {
         advance(delay)
         if (!active()) break
         thinking += delay / hz
-        turn = planTurn(player)
+        turn = priority ? priorityTurn(player) : planTurn(player)
         intended = turn?.intended
         if (!intended) {
-          advance(Math.ceil(hz / 2))
+          advance(Math.ceil(hz * (priority ? 0.1 : 0.5)))
           continue
         }
       } else intended = guard && ward ? 'break shield' : loop[index++ % loop.length]
@@ -243,12 +276,17 @@ function driver() {
       const before = casts,
         resources = countResources(),
         wet = rain
+      if (priority && !turn.reply && !graph.resolve(text)) {
+        input.value = ''
+        continue
+      }
       if (player) submitSpell()
       else {
         keys += text.length + 1
         input.value = text
         cast()
       }
+      if (priority && before !== casts) usedRules.add(turn.reply ? '@reply' : intended)
       if (before === casts) misses++
       else spent += Math.max(0, resources - countResources()) + Number(wet && !rain)
       if (trace)
@@ -256,6 +294,7 @@ function driver() {
           at: +(frames / hz).toFixed(2),
           text,
           intended,
+          ...(priority ? { rule: turn.reply ? '@reply' : intended } : {}),
           accepted: before !== casts,
           life,
           kills,
@@ -283,6 +322,7 @@ function driver() {
       misses,
       typos,
       thinking,
+      ...(priority ? { usedRules: [...usedRules] } : {}),
       remainingWards: foes.filter((f) => f.guard).length,
       damage: initial - hp,
       seconds: +(frames / hz).toFixed(2),
@@ -416,6 +456,7 @@ function driver() {
   function snapshot() {
     const knownCombos = [...journal]
     return {
+      rng,
       graph,
       foes,
       shots,
@@ -455,6 +496,7 @@ function driver() {
   function restore(state) {
     let knownCombos
     ;({
+      rng,
       graph,
       foes,
       shots,
@@ -514,6 +556,12 @@ function driver() {
   const short = new Map()
   for (const [word, key] of canonical)
     if (!short.has(key) || word.length < short.get(key).length) short.set(key, word)
+  function compactPhrase(text) {
+    return text
+      .split(' ')
+      .map((word) => short.get(word) || word)
+      .join(' ')
+  }
   function actions() {
     const texts = new Set()
     const choices = graph.choices()
@@ -522,13 +570,11 @@ function driver() {
       // Modifier order has no effect on travel time or damage.
       if (text.includes('burning big')) continue
       texts.add(text)
-      const compact = text
-        .split(' ')
-        .map((w) => short.get(w) || w)
-        .join(' ')
-      if (graph.normalize(text) === graph.normalize(compact)) texts.add(compact)
+      const compact = compactPhrase(text)
+      const normalized = graph.normalize(text)
+      if (normalized === graph.normalize(compact)) texts.add(compact)
       const [first] = text.split(' ')
-      if (graph.normalize(text) === graph.normalize(first)) texts.add(first)
+      if (normalized === graph.normalize(first)) texts.add(first)
       if (first === 'call') texts.add(text.replace('call ', 'summon '))
       if (action.verb === 'throw' && !action.mods.length) {
         for (const verb of ['yeet', 'toss', 'lob', 'hurl'])
@@ -546,12 +592,12 @@ function driver() {
         }
         if (choices.has('throw stone')) texts.add('yeet rock at ' + role)
       }
-    return [...texts]
+    return texts
   }
   function expand(node, wpm) {
     restore(node.state)
     const groups = new Map(),
-      available = new Set(actions())
+      available = actions()
     for (const text of available) {
       const frames = Math.ceil(((text.length + 1) * 720) / wpm)
       if (!groups.has(frames)) groups.set(frames, [])
@@ -572,7 +618,7 @@ function driver() {
       }
       if (!life || phase !== 'playing') break
       const before = snapshot()
-      const prior = node.path.length ? null : new Set(actions())
+      const prior = node.path.length ? null : actions()
       const pool = countResources(),
         wet = rain
       for (const text of groups.get(duration)) {
@@ -648,7 +694,7 @@ function driver() {
     observeOpening,
     checkTransition,
     waveCount: waves.length,
-    stages: stages.map(({ name, id, why }) => ({ name, id, why })),
+    stages: structuredClone(stages),
     root,
     expand,
   }
